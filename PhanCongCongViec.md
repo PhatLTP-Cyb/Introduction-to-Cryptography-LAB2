@@ -129,6 +129,8 @@ NV4 cũng làm các đường dẫn `/keys` và `/envelopes` trong `server/http.
 | ☐ | `send`, `inbox` (E2E), có in dấu vân tay để người dùng đối chiếu |
 | ☐ | `master_key` chỉ nằm trong bộ nhớ, xóa bằng `zeroize` khi thoát |
 
+Giao diện của đồ án là **CLI** (đã chốt, xem mục 12). Giao diện đồ họa hoặc web chỉ làm thêm khi mọi nhiệm vụ đã xong.
+
 Vì `master_key` không ghi ra đĩa, mỗi lệnh phải nhập lại mật khẩu, hoặc client chạy kiểu tương tác (REPL). Chọn một cách và ghi vào báo cáo (mục 12).
 
 ### 4.6. NV6: `project_02_test/`, đóng gói
@@ -284,7 +286,7 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | # | Vấn đề | Đề xuất của bản nháp | Lý do |
 |---|---|---|---|
 | 1 | Ngôn ngữ | **Rust: ĐÃ CHỐT 16/12/2026** | Có sẵn trên máy; thư viện mật mã RustCrypto phổ biến; một lệnh `cargo` dịch và chạy test. Giảng viên cho phép Go/Rust và khuyến khích "học cái mới". Nếu cả nhóm quen C++ hơn thì đổi, nhưng khi đó phải tự lo thư viện HTTP và JSON |
-| 2 | Giao diện | Dòng lệnh | Đề không yêu cầu GUI; giảng viên nói giao diện "quan trọng nhưng có thì tốt" |
+| 2 | Giao diện | **Dòng lệnh (CLI): ĐÃ CHỐT 16/12/2026.** Nếu còn thời gian sau khi xong mọi nhiệm vụ thì Lê Tấn Phát nâng cấp thành giao diện | Đề không yêu cầu GUI; giảng viên nói giao diện "quan trọng nhưng có thì tốt". CLI nhanh nhất, kiểm tra được và dễ viết test. Nâng cấp giao diện là việc thêm, **không được làm trễ hạn 28/12 hay 30/12**; mã mã hóa vẫn nằm ở Rust, không chuyển sang JavaScript (đề chỉ cho C++/Rust/Go) |
 | 3 | Client chạy theo kiểu nào | Mỗi lệnh nhập lại mật khẩu, hoặc chế độ tương tác | `master_key` không ghi ra đĩa |
 | 4 | Lưu trữ phía server | Bảng trong bộ nhớ + tệp JSON | Không cần cơ sở dữ liệu, ít phụ thuộc |
 | 5 | Người kiểm chéo | Bảng mục 3 | Đổi theo ai rảnh khi phần đó xong |
