@@ -1,21 +1,26 @@
 # Lab 02: Ứng dụng chia sẻ ghi chú bảo mật
 
-Đồ án môn Nhập môn Mã hóa – Mật mã, FIT-HCMUS. **Hạn nội bộ: xong trước 28/12/2026**; hạn của đề chưa rõ (3 tuần từ ngày đăng, xem [PhanCongCongViec.md](PhanCongCongViec.md)).
+Đồ án môn Nhập môn Mã hóa – Mật mã, Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM.
 
-Hệ thống client–server nhỏ để lưu và chia sẻ ghi chú: mã hóa ở client bằng AES-256-GCM, xác thực bằng Argon2id + JWT, chia sẻ qua link tạm thời có hạn dùng, và chia sẻ đầu-cuối bằng trao đổi khóa X25519. Server chỉ thấy dữ liệu đã mã hóa.
+Hệ thống client–server nhỏ để lưu và chia sẻ ghi chú, viết bằng **Rust**:
 
-## Trạng thái
+- Ghi chú được mã hóa ngay trên máy người dùng bằng AES-256-GCM, mỗi ghi chú một khóa riêng. Server chỉ thấy dữ liệu đã mã hóa.
+- Đăng ký, đăng nhập: mật khẩu băm bằng Argon2id kèm salt và pepper; phiên làm việc dùng JWT.
+- Chia sẻ qua link tạm thời có hạn dùng, giới hạn số lượt xem và thu hồi được; server là bên thực thi các giới hạn này. Khóa giải mã nằm sau dấu `#` của link nên không bao giờ gửi lên server.
+- Chia sẻ đầu-cuối giữa hai người dùng bằng trao đổi khóa X25519; khóa phiên bị xóa khỏi bộ nhớ sau khi dùng.
 
-**Mới dựng khung, chưa cài hàm nào.** Khung dịch được không cảnh báo. `cargo test` chạy 32 test và đều báo `CHUA CAI` (đúng thiết kế, chưa phải lỗi). Danh sách hàm của từng nhiệm vụ nằm trong [PhanCongCongViec.md](PhanCongCongViec.md), mục 4.
+## Nhóm 15
 
-## Nhóm (?)
+| MSSV | Họ và tên |
+|---|---|
+| 24120029 | Võ Văn Cường |
+| 24120100 | Tô Tuệ Nghi |
+| 24120113 | Trần Hoàng Nhi |
+| 24120115 | Lê Tấn Phát (nhóm trưởng) |
 
-Giữ nhóm Lab 01 nếu cả nhóm đồng ý (xem mục 12 của [PhanCongCongViec.md](PhanCongCongViec.md)).
+## Tiến độ
 
-- Võ Văn Cường - 24120029
-- Tô Tuệ Nghi - 24120100
-- Trần Hoàng Nhi - 24120113
-- Lê Tấn Phát - 24120115
+Đang phát triển. Hạn nộp 30/12/2026, hạn hoàn thành nội bộ 28/12/2026. Khung mã đã dịch được và có sẵn 32 test, các hàm đang được cài dần. Test của hàm chưa cài in dòng `CHUA CAI` thay vì báo đạt. Phân công và kế hoạch chi tiết xem [PhanCongCongViec.md](PhanCongCongViec.md).
 
 ## Cấu trúc kho
 
@@ -28,7 +33,7 @@ Giữ nhóm Lab 01 nếu cả nhóm đồng ý (xem mục 12 của [PhanCongCong
 ├── guides/
 │   ├── GHI_CHU_VAN_DAP_10-12.md      Tóm tắt buổi vấn đáp ngày 10/12
 │   └── QUY_TRINH_BAO_CAO.md          Quy trình demo và vấn đáp
-├── project_02_source/                Mã nguồn Rust (cấu trúc nộp bài theo đề)
+├── project_02_source/                Mã nguồn Rust 
 │   ├── Cargo.toml
 │   └── src/
 │       ├── crypto/                   NV1: AES-GCM, KDF, bọc khóa
@@ -74,7 +79,7 @@ Trên Linux và macOS dùng `NOTES_STRICT=1 cargo test`.
 
 Chỉ tin test khi **không** còn dòng `CHUA CAI`. Một test `ok` mà còn `CHUA CAI` chưa kiểm tra gì cả.
 
-## Chạy thử (khi đã cài xong)
+## Chạy thử
 
 Cần hai cửa sổ terminal trong `project_02_source`. Cửa sổ 1, server:
 
@@ -83,7 +88,7 @@ $env:NOTES_PEPPER="doi-gia-tri-nay"; $env:NOTES_JWT_SECRET="doi-gia-tri-nay-dai-
 cargo run --bin server -- 127.0.0.1:8080
 ```
 
-Cửa sổ 2, client (lệnh dự kiến, có thể đổi khi NV5 cài xong):
+Cửa sổ 2, client:
 
 ```powershell
 cargo run --bin client -- register alice
@@ -106,7 +111,7 @@ git pull
 git switch -c <Ten>
 ```
 
-Xong mỗi nhiệm vụ, đẩy nhánh và tạo một pull request. Người kiểm chéo đọc mã, chạy test rồi mới nhập vào `main`. Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm. Kho từ xa: `https://github.com/PhatLTP-Cyb/Introduction-to-Cryptography-LAB2`.
+Xong mỗi nhiệm vụ, đẩy nhánh và tạo một pull request. Người kiểm chéo đọc mã, chạy test rồi mới nhập vào `main`. Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm.
 
 ## Báo cáo
 

@@ -4,7 +4,7 @@
 
 Tổng quan thiết kế: [TongQuan_DoAn.md](TongQuan_DoAn.md) · Khung mã: [project_02_source](project_02_source/README.md) · Ghi chú buổi vấn đáp: [guides/GHI_CHU_VAN_DAP_10-12.md](guides/GHI_CHU_VAN_DAP_10-12.md)
 
-> **Hạn nộp: chưa biết, điền vào đây.** Đề ghi "3 tuần kể từ lúc đăng trên trang môn học". Mở trang môn học, lấy ngày đăng, cộng 21 ngày rồi sửa dòng này và bảng ở mục 7. Mục 7 đã rút gọn: hoàn thành nội bộ trước 28/12/2026, còn 05/01/2027 chỉ là hạn tạm dự phòng.
+> **Hạn nộp: 30/12/2026** (còn 14 ngày tính từ 16/12/2026). Nhóm tự đặt hạn nội bộ **28/12/2026** để còn 2 ngày dự phòng.
 
 > **Bản nháp do nhóm trưởng soạn, cần cả nhóm xác nhận.** Chỗ nào còn `(?)` là chưa chốt. Phân công, ngôn ngữ và thư viện đều đổi được; mục 12 liệt kê các quyết định cần họp.
 
@@ -129,6 +129,8 @@ NV4 cũng làm các đường dẫn `/keys` và `/envelopes` trong `server/http.
 | ☐ | `send`, `inbox` (E2E), có in dấu vân tay để người dùng đối chiếu |
 | ☐ | `master_key` chỉ nằm trong bộ nhớ, xóa bằng `zeroize` khi thoát |
 
+Giao diện của đồ án là **CLI** (đã chốt, xem mục 12). Giao diện đồ họa hoặc web chỉ làm thêm khi mọi nhiệm vụ đã xong.
+
 Vì `master_key` không ghi ra đĩa, mỗi lệnh phải nhập lại mật khẩu, hoặc client chạy kiểu tương tác (REPL). Chọn một cách và ghi vào báo cáo (mục 12).
 
 ### 4.6. NV6: `project_02_test/`, đóng gói
@@ -207,7 +209,7 @@ Báo cáo không chèn mã nguồn: dùng bảng, sơ đồ TikZ và lời văn.
 
 ## 7. Kế hoạch theo mốc
 
-Hạn tạm của đề là **05/01/2027** (3 tuần từ 15/12/2026); nhóm tự đặt hạn nội bộ sớm hơn: **xong trước 28/12/2026**. Nếu đề đã đăng trước 15/12 thì hạn sớm hơn: sửa các mốc ngay trong buổi họp đầu.
+Hạn nộp là **30/12/2026** (còn 14 ngày tính từ 16/12/2026). Nhóm tự đặt hạn nội bộ **28/12/2026**, chừa 2 ngày dự phòng.
 
 | Thời gian | Công việc | Kết quả cần có |
 |---|---|---|
@@ -218,7 +220,7 @@ Hạn tạm của đề là **05/01/2027** (3 tuần từ 15/12/2026); nhóm t�
 | 24–25/12 | NV5 (client đủ lệnh); mỗi người nháp mục báo cáo của mình | Kịch bản chạy thử từ đầu đến cuối |
 | 26–27/12 | NV6: test tích hợp, `NOTES_STRICT=1 cargo test`, sửa lỗi | Mọi test `ok`, không còn `CHUA CAI` |
 | 27–28/12 | NV7: hoàn thiện báo cáo, đọc chéo, đóng gói zip | PDF hoàn chỉnh; zip đã giải nén thử |
-| 05/01 | Hạn nộp (tạm) | Chỉ dùng khi có sự cố. **Nộp từ 28/12.** |
+| 29–30/12 | Dự phòng; **30/12 là hạn nộp** | Chỉ dùng khi có sự cố. **Nộp từ 28/12.** |
 
 ## 8. Quy ước làm việc
 
@@ -284,13 +286,13 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | # | Vấn đề | Đề xuất của bản nháp | Lý do |
 |---|---|---|---|
 | 1 | Ngôn ngữ | **Rust: ĐÃ CHỐT 16/12/2026** | Có sẵn trên máy; thư viện mật mã RustCrypto phổ biến; một lệnh `cargo` dịch và chạy test. Giảng viên cho phép Go/Rust và khuyến khích "học cái mới". Nếu cả nhóm quen C++ hơn thì đổi, nhưng khi đó phải tự lo thư viện HTTP và JSON |
-| 2 | Giao diện | Dòng lệnh | Đề không yêu cầu GUI; giảng viên nói giao diện "quan trọng nhưng có thì tốt" |
+| 2 | Giao diện | **Dòng lệnh (CLI): ĐÃ CHỐT 16/12/2026.** Nếu còn thời gian sau khi xong mọi nhiệm vụ thì Lê Tấn Phát nâng cấp thành giao diện | Đề không yêu cầu GUI; giảng viên nói giao diện "quan trọng nhưng có thì tốt". CLI nhanh nhất, kiểm tra được và dễ viết test. Nâng cấp giao diện là việc thêm, **không được làm trễ hạn 28/12 hay 30/12**; mã mã hóa vẫn nằm ở Rust, không chuyển sang JavaScript (đề chỉ cho C++/Rust/Go) |
 | 3 | Client chạy theo kiểu nào | Mỗi lệnh nhập lại mật khẩu, hoặc chế độ tương tác | `master_key` không ghi ra đĩa |
 | 4 | Lưu trữ phía server | Bảng trong bộ nhớ + tệp JSON | Không cần cơ sở dữ liệu, ít phụ thuộc |
 | 5 | Người kiểm chéo | Bảng mục 3 | Đổi theo ai rảnh khi phần đó xong |
 | 6 | Link yêu cầu đăng nhập? | Chỉ làm tùy chọn nếu còn thời gian | Đề ghi "nếu có" |
 | 7 | Làm thêm điểm cộng? | Tùy: HTTPS, giao diện web, ký khóa công khai | Đề có chỗ cho "tính năng nâng cao (nếu có)" |
-| 8 | Hạn nộp, nhóm trưởng, giảng viên hướng dẫn | Điền từ trang môn học | Bản nháp chưa biết |
+| 8 | Giảng viên hướng dẫn, kênh liên lạc | Điền từ trang môn học | Hạn nộp đã chốt 30/12/2026 |
 
 ### Lý do chọn Rust (chốt 16/12/2026)
 

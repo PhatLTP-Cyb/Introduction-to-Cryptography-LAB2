@@ -1,6 +1,6 @@
 # Tổng quan đồ án Lab 02: Ứng dụng chia sẻ ghi chú bảo mật
 
-Môn Nhập môn Mã hóa – Mật mã, FIT-HCMUS · **Hạn nộp: chưa biết (3 tuần từ ngày đăng đề)**
+Môn Nhập môn Mã hóa – Mật mã, FIT-HCMUS · **Hạn nộp: 30/12/2026**
 
 Tài liệu gốc: [Lab02.pdf](Lab02.pdf) · Phân công: [PhanCongCongViec.md](PhanCongCongViec.md) · Khung mã: [project_02_source](project_02_source/README.md) · Buổi vấn đáp: [guides/GHI_CHU_VAN_DAP_10-12.md](guides/GHI_CHU_VAN_DAP_10-12.md)
 
