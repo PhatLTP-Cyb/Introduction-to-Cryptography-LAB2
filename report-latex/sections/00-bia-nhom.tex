@@ -1,0 +1,115 @@
+% ============================================================
+% Bìa báo cáo + bảng phân công + bảng tự đánh giá đóng góp.
+% Lấy từ khung Lab 01. Cần trong preamble: tikz và \usetikzlibrary{calc}.
+% Logo: đặt tệp Logo_HCMUS.png cạnh main.tex (thiếu logo thì bìa vẫn dịch được).
+% Khung viền dùng "remember picture", nên cần dịch pdflatex 2 lần.
+% KIEM CHUNG: giảng viên hướng dẫn, lớp, nhóm, nhóm trưởng và tháng nộp đang lấy từ Lab 01.
+% ============================================================
+
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+    % Khung ngoài
+    \draw[line width=0.8pt, color=black]
+        ($(current page.north west) + (1.5cm,-1.5cm)$) rectangle
+        ($(current page.south east) + (-1.5cm,1.5cm)$);
+
+    % Khung trong
+    \draw[line width=3pt, color=black]
+        ($(current page.north west) + (1.7cm,-1.7cm)$) rectangle
+        ($(current page.south east) + (-1.7cm,1.7cm)$);
+\end{tikzpicture}
+
+\begin{center}
+    \textbf{\Large ĐẠI HỌC QUỐC GIA TP.HCM} \\
+    \textbf{\Large TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN} \\
+    \textbf{\Large KHOA CÔNG NGHỆ THÔNG TIN} \\
+    \vspace{0.1cm}
+
+    \IfFileExists{Logo_HCMUS.png}{%
+        \includegraphics[width=0.6\textwidth]{Logo_HCMUS.png} \\
+    }{\vspace{3cm}}
+    \vspace{0.1cm}
+
+    \vspace{-0.4cm}
+    \textbf{\LARGE BÁO CÁO THỰC HÀNH 02} \\
+    \vspace{0.3cm}
+    \textbf{\Large Ứng dụng chia sẻ ghi chú bảo mật \\[0.5em]
+                   với mã hóa phía máy khách và truy cập có thời hạn} \\
+    \vspace{0.5cm}
+    \textbf{\large Môn: Nhập môn Mã hóa -- Mật mã}\\[1cm]
+\end{center}
+
+\noindent
+\begin{tabular}{l@{\hspace{2em}}l}
+\emph{Giảng viên hướng dẫn:} & \begin{tabular}[t]{@{}l@{}}
+                      Trần Hải Anh Điền \\
+                      Võ Nam Thục Đoan \\
+                      Đặng Trần Minh Hậu \\
+                      Lê Phúc Lữ \\
+                    \end{tabular} \\[1.0em]
+\\
+
+\emph{Sinh viên thực hiện:}   & \begin{tabular}[t]{@{}l@{\hspace{1.5em}}l@{}}
+        Võ Văn Cường      & MSSV: 24120029\\
+        Tô Tuệ Nghi       & MSSV: 24120100\\
+        Trần Hoàng Nhi    & MSSV: 24120113\\
+        Lê Tấn Phát (nhóm trưởng) & MSSV: 24120115\\
+                                \end{tabular} \\[1.0em]\\
+\emph{Lớp:}                   & CQ2024/22 \\
+\emph{Nhóm:}                  & 15 \\
+\end{tabular}
+
+\vspace{1cm}
+\begin{center}
+    \textbf{{\large Thành Phố Hồ Chí Minh, tháng 1/2027}}\\
+\end{center}
+\end{titlepage}
+
+\section*{Thông tin nhóm và Bảng mức độ đóng góp}
+\addcontentsline{toc}{section}{Thông tin nhóm và Bảng mức độ đóng góp}
+
+\subsection*{1. Danh sách thành viên và phân công nhiệm vụ}
+
+% TODO: điền sau khi nhóm bỏ phiếu phân công (PhanCongCongViec.md, mục 3).
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{ccllp{4.2cm}c}
+\toprule
+\textbf{STT} & \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Vai trò} & \textbf{Nhiệm vụ chính} & \textbf{Mục báo cáo} \\
+\midrule
+1 & 24120029 & Võ Văn Cường & Thành viên & \todo{ai}{chờ phân công} & \\
+2 & 24120100 & Tô Tuệ Nghi & Thành viên & \todo{ai}{chờ phân công} & \\
+3 & 24120113 & Trần Hoàng Nhi & Thành viên & \todo{ai}{chờ phân công} & \\
+4 & 24120115 & Lê Tấn Phát & Nhóm trưởng & NV5: Client dòng lệnh; ghép và biên tập báo cáo & Mục 2 \\
+\bottomrule
+\end{tabular}
+\caption{Bảng phân công nhiệm vụ đồ án Lab 02}
+\label{tab:phan-cong}
+\end{table}
+
+\subsection*{2. Bảng tự đánh giá mức độ đóng góp}
+
+% TODO: điền theo thực tế khi nộp; tổng phải bằng 100%.
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{cclcp{5.5cm}}
+\toprule
+\textbf{STT} & \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Đóng góp} & \textbf{Ghi chú / Ký xác nhận} \\
+\midrule
+1 & 24120029 & Võ Văn Cường & 25\% & \todo{Cường}{ghi việc đã làm} \\
+2 & 24120100 & Tô Tuệ Nghi & 25\% & \todo{Nghi}{ghi việc đã làm} \\
+3 & 24120113 & Trần Hoàng Nhi & 25\% & \todo{Nhi}{ghi việc đã làm} \\
+4 & 24120115 & Lê Tấn Phát & 25\% & \todo{Phát}{ghi việc đã làm} \\
+\midrule
+\multicolumn{3}{l}{Tổng} & 100\% & \\
+\bottomrule
+\end{tabular}
+
+\caption{Đánh giá mức độ đóng góp của từng thành viên}
+\label{tab:muc-dong-gop}
+\end{table}
+
+\noindent\textbf{Cam kết tính trung thực:}
+\todo{ai}{viết sau khi chốt thư viện: nêu rõ phần nào nhóm tự cài đặt (ghép các thư viện mật mã chuẩn, không tự viết thuật toán mã hóa), phần nào dùng thư viện có sẵn (xem mục 2.4). Câu cuối giữ nguyên tinh thần Lab 01: toàn bộ số đo và kết quả kiểm thử đều trích từ các lần chạy thật.}

@@ -1,0 +1,50 @@
+% ============================================================
+% Báo cáo mục 5: Kiểm thử
+% Người viết: chờ nhóm bỏ phiếu.
+% Đề 2.2: "Phương pháp, công cụ/framework sử dụng và kết quả kiểm thử."
+% Đề 2.1 yêu cầu bốn nhóm kiểm thử: Xác thực, Mã hóa/giải mã, Giới hạn truy cập, Mã hóa đầu-cuối.
+% Chỉ ghi số lấy từ lần chạy thật. Ghi: commit, máy, hệ điều hành, phiên bản Rust, ngày chạy,
+% lệnh đã chạy (NOTES_STRICT=1 cargo test) và số test đạt trên tổng số.
+% Test thuộc project_02_test/. KHÔNG chèn mã nguồn test vào báo cáo; mô tả bằng lời.
+% ============================================================
+
+\section{Kiểm thử}
+\label{sec:kiem-thu}
+
+\subsection{Phương pháp và công cụ}
+
+% TODO: nêu: dùng framework test có sẵn của Cargo; test viết theo hợp đồng của từng hàm (đầu vào biên,
+% đầu vào sai, dữ liệu bị sửa); thời gian truyền vào hàm qua tham số để test hết hạn mà không phải chờ;
+% chế độ NOTES_STRICT biến "chưa cài" thành lỗi để không nộp nhầm khung.
+\todo{ai}{viết phương pháp kiểm thử.}
+
+\subsection{Các nhóm kiểm thử và kết quả}
+
+Bảng~\ref{tab:kiem-thu} liệt kê bốn nhóm kiểm thử đề yêu cầu. Danh sách test lấy từ khung ban đầu; cột kết quả điền sau khi chạy thật.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}p{2.6cm}p{7.4cm}p{3cm}@{}}
+\toprule
+\textbf{Nhóm (đề 2.1)} & \textbf{Nội dung kiểm tra} & \textbf{Kết quả} \\
+\midrule
+Xác thực & Băm và xác minh mật khẩu; cùng mật khẩu ra hash khác nhau; JWT hết hạn, bị sửa, sai khóa, \texttt{alg: none}; đăng ký trùng tên, tên rỗng; sai tên và sai mật khẩu báo cùng lỗi; salt giả không lộ tên đã đăng ký & \todo{ai}{số đạt/tổng} \\
+Mã hóa và giải mã & Mã hóa rồi giải mã đúng; nonce mới mỗi lần; mỗi ghi chú một khóa; sửa từng byte đều bị phát hiện; sai khóa, sai AAD; dẫn xuất khóa tách login và master; bọc khóa & \todo{ai}{số đạt/tổng} \\
+Giới hạn truy cập & Link hợp lệ; đúng lúc hết hạn là hết hạn; hết lượt; thu hồi; token ngẫu nhiên đủ dài; khóa nằm sau dấu \#; URL sai định dạng bị từ chối & \todo{ai}{số đạt/tổng} \\
+Mã hóa đầu-cuối & Hai bên ra cùng khóa phiên; khóa phiên phụ thuộc ngữ cảnh; bên thứ ba không tính được; từ chối khóa bậc thấp; dấu vân tay; luồng chuyển khóa ghi chú qua phong bì & \todo{ai}{số đạt/tổng} \\
+\bottomrule
+\end{tabular}
+\caption{Các nhóm kiểm thử theo đề 2.1 và kết quả}
+\label{tab:kiem-thu}
+\end{table}
+
+\subsection{Kiểm thử tích hợp và kiểm tra thủ công}
+
+% TODO: kịch bản chạy server thật + client: kiểm tra tệp dữ liệu của server KHÔNG chứa nội dung ghi chú
+% (đây là bằng chứng quan trọng nhất cho yêu cầu client-side encryption); link hết hạn bị từ chối.
+\todo{ai}{viết kết quả kiểm thử tích hợp và bằng chứng server không đọc được ghi chú.}
+
+\subsection{Hạn chế của kiểm thử}
+
+\todo{ai}{nêu thẳng những gì chưa kiểm tra (ví dụ chỉ thử trên Windows, chưa thử tải lớn, chưa thử tấn công thật).}

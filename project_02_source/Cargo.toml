@@ -1,0 +1,49 @@
+[package]
+name = "securenotes"
+version = "0.1.0"
+edition = "2021"
+description = "Lab 02: ung dung chia se ghi chu bao mat (client-side encryption, JWT, E2E, link tam thoi)"
+
+[lib]
+name = "securenotes"
+path = "src/lib.rs"
+
+[[bin]]
+name = "server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "client"
+path = "src/bin/client.rs"
+
+# Test nam trong project_02_test/ de dung cau truc nop bai cua de (muc 2.3).
+[[test]]
+name = "crypto_test"
+path = "../project_02_test/crypto_test.rs"
+
+[[test]]
+name = "auth_test"
+path = "../project_02_test/auth_test.rs"
+
+[[test]]
+name = "share_test"
+path = "../project_02_test/share_test.rs"
+
+[[test]]
+name = "e2e_test"
+path = "../project_02_test/e2e_test.rs"
+
+[dependencies]
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+base64 = "0.23.1"
+getrandom = "0.4.4"
+hkdf = "0.13.0"
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tiny_http = "0.12.0"
+ureq = "3.6.0"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+zeroize = "1.9.2"

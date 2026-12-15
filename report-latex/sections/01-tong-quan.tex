@@ -1,0 +1,51 @@
+% ============================================================
+% Báo cáo mục 1: Tổng quan ứng dụng
+% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Đề 2.2: "Mô tả mục tiêu ứng dụng, cách chạy chương trình từ mã nguồn nộp kèm,
+%          các chức năng đã triển khai và tính năng nâng cao (nếu có)."
+% Nhắc lại: KHÔNG chèn mã nguồn vào báo cáo. Dùng bảng, sơ đồ và lời văn.
+% Quy ước trích dẫn: câu lấy từ nguồn ngoài phải có \cite{khoa}; khóa phải có trong references.bib.
+% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% ============================================================
+
+\section{Tổng quan ứng dụng}
+\label{sec:tong-quan}
+
+\subsection{Mục tiêu}
+
+% TODO: 1 đoạn. Ý chính (xem TongQuan_DoAn.md mục 1):
+% - hệ thống client-server chia sẻ ghi chú, chạy trong mạng nội bộ hoặc một máy;
+% - server chỉ thấy dữ liệu đã mã hóa; 3 yêu cầu bảo mật: bí mật, xác thực, chia sẻ có kiểm soát.
+\todo{ai}{viết mục tiêu ứng dụng.}
+
+\subsection{Cách chạy chương trình từ mã nguồn nộp kèm}
+
+% TODO: ghi đúng các bước đã thử thật trên máy sạch: cài Rust (ghi phiên bản), giải nén zip,
+% biến môi trường cho server, lệnh khởi động server, lệnh client. Lấy từ README.md mục "Chạy thử".
+% Mô tả bằng lời và bảng lệnh; không dán khối mã nguồn của chương trình.
+\todo{ai}{viết các bước chạy; chạy thử từ tệp zip trên một máy khác trước khi ghi.}
+
+\subsection{Các chức năng đã triển khai}
+
+% TODO: bảng đối chiếu từng yêu cầu của đề với chức năng đã làm và người phụ trách.
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}p{4.2cm}p{6.5cm}p{2.5cm}@{}}
+\toprule
+\textbf{Yêu cầu của đề} & \textbf{Chức năng đã làm} & \textbf{Trạng thái} \\
+\midrule
+Xác thực người dùng & Đăng ký, đăng nhập, mật khẩu băm, phiên bằng JWT & \todo{ai}{điền} \\
+Mã hóa/giải mã ghi chú & Mã hóa ở client, mỗi ghi chú một khóa & \todo{ai}{điền} \\
+Giao diện điều khiển & Liệt kê, hủy chia sẻ, xóa ghi chú & \todo{ai}{điền} \\
+Giới hạn thời gian truy cập & Link tạm thời, hạn dùng, số lượt, thu hồi & \todo{ai}{điền} \\
+Mã hóa đầu-cuối & Trao đổi khóa, khóa phiên hủy sau khi dùng & \todo{ai}{điền} \\
+\bottomrule
+\end{tabular}
+\caption{Đối chiếu yêu cầu của đề với chức năng đã triển khai}
+\label{tab:chuc-nang}
+\end{table}
+
+\subsection{Tính năng nâng cao}
+
+\todo{ai}{liệt kê nếu có (ví dụ yêu cầu đăng nhập khi mở link, giới hạn số lượt, dấu vân tay khóa); nếu không có thì ghi rõ là không có.}

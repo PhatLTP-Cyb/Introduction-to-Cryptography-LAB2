@@ -1,0 +1,35 @@
+% ============================================================
+% Báo cáo mục 3: Chi tiết cài đặt
+% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Đề 2.2: "Giải thích các trick hay những phần optimize NẾU CÓ trong quá trình thực hiện,
+%          nêu lý do và kết quả thực tiễn (như nhanh hơn hay tốn ít dữ liệu hơn bao nhiêu phần trăm)."
+% Nếu không có tối ưu nào thì ghi rõ; đừng bịa. KHÔNG chèn mã nguồn.
+% Chỉ ghi số đo lấy từ lần chạy thật: ghi commit, máy, ngày chạy.
+% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% ============================================================
+
+\section{Chi tiết cài đặt}
+\label{sec:chi-tiet}
+
+\subsection{Lựa chọn mật mã và lý do}
+
+% TODO: mỗi lựa chọn nêu LÝ DO (giảng viên sẽ hỏi). Gợi ý các điểm:
+% - AES-GCM so với ECB, CBC, CTR (bí mật + toàn vẹn trong một thao tác); độ dài nonce, tag; AAD gắn note_id.
+% - Dẫn xuất hai giá trị độc lập từ mật khẩu: login_secret và master_key; vì sao không gửi mật khẩu gốc.
+% - Tham số Argon2id đã chọn (bộ nhớ, số vòng, song song) và vì sao; so với khuyến nghị OWASP.
+% - Bọc khóa ghi chú bằng master_key; vì sao mỗi ghi chú một khóa.
+\todo{ai}{viết các lựa chọn mật mã và lý do; thêm 1 đoạn lý do chọn Rust, lấy ý từ PhanCongCongViec.md mục 12.}
+
+\subsection{Các điểm đáng chú ý khi cài đặt}
+
+% TODO: mỗi người thêm điểm thuộc phần mình:
+% - Xác thực: JWT cố định thuật toán, kiểm tra hạn theo `now` truyền vào, lỗi đăng nhập không lộ tên.
+% - Link: khóa nằm sau dấu #; thứ tự kiểm tra thu hồi, hết hạn, hết lượt; dọn dữ liệu hết hạn.
+% - E2E: khóa tạm bị xóa sau khi dùng; từ chối khóa công khai bậc thấp; dấu vân tay.
+\todo{cả nhóm}{mỗi người viết điểm đáng chú ý thuộc phần mình.}
+
+\subsection{Tối ưu hóa và kết quả thực tế}
+
+% TODO: nếu có đo (ví dụ thời gian Argon2id theo tham số, thời gian mã hóa tệp 1 MB, 100 MB),
+% ghi bảng số đo thật. Nếu không tối ưu gì thì viết thẳng: nhóm không tối ưu hóa, và vì sao chấp nhận được.
+\todo{ai}{ghi số đo thật hoặc nêu rõ không có tối ưu hóa.}

@@ -1,0 +1,113 @@
+% ============================================================
+% Báo cáo mục 2: Thiết kế và kiến trúc
+% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Đề 2.2: "Mô tả kiến trúc hệ thống, mục đích thiết kế, các thành phần chính và công nghệ sử dụng.
+%          Cần bao gồm TÊN VÀ PHIÊN BẢN của các thư viện và công cụ được sử dụng...
+%          Mô tả cần kèm sơ đồ thiết kế, sơ đồ luồng hoạt động, KHÔNG thêm các đoạn mã nguồn vào báo cáo."
+% Nguồn nội dung: TongQuan_DoAn.md mục 2, 3, 4. Hai sơ đồ dưới đây là bản nháp, sửa theo thiết kế cuối.
+% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% ============================================================
+
+\section{Thiết kế và kiến trúc}
+\label{sec:thiet-ke}
+
+\subsection{Mục đích thiết kế}
+
+% TODO: 1 đoạn. Nguyên tắc xuyên suốt: ranh giới tin cậy. Máy người dùng là tin cậy,
+% server coi như có thể bị đọc. Mọi bí mật (mật khẩu, master key, khóa ghi chú) chỉ ở client.
+\todo{ai}{viết mục đích thiết kế và ranh giới tin cậy.}
+
+\subsection{Kiến trúc hệ thống}
+
+Hình~\ref{fig:kien-truc} mô tả các thành phần chính và ranh giới tin cậy giữa chúng.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex,
+    box/.style={draw, rounded corners, align=center, minimum width=3.6cm, minimum height=0.9cm},
+    zone/.style={draw, dashed, rounded corners, inner sep=0.35cm}]
+
+  % Client
+  \node[box] (cli)  at (0,3.2)  {Giao diện dòng lệnh};
+  \node[box] (kdf)  at (0,1.9)  {Dẫn xuất khóa\\(Argon2id, HKDF)};
+  \node[box] (aead) at (0,0.5)  {Mã hóa tệp\\(AES-256-GCM)};
+  \node[box] (e2e)  at (0,-0.9) {Trao đổi khóa\\(X25519, HKDF)};
+  \node[box] (lnk)  at (0,-2.2) {Tạo và đọc link\\(khóa sau dấu \#)};
+
+  % Server
+  \node[box] (http) at (8,3.2)  {Lớp HTTP};
+  \node[box] (svc)  at (8,1.9)  {Xác thực\\(Argon2id + pepper, JWT)};
+  \node[box] (shr)  at (8,0.5)  {Quy tắc chia sẻ\\(hạn, lượt, thu hồi)};
+  \node[box] (sto)  at (8,-1.2) {Kho lưu trữ\\(bản mã, khóa đã bọc,\\hash, bản ghi chia sẻ)};
+
+  \node[zone, fit=(cli)(kdf)(aead)(e2e)(lnk), label={[font=\small\bfseries]above:Máy người dùng (tin cậy)}] (zc) {};
+  \node[zone, fit=(http)(svc)(shr)(sto), label={[font=\small\bfseries]above:Server (không tin cậy)}] (zs) {};
+
+  \draw[<->, thick] (zc.east |- cli) -- node[above]{HTTP} (zs.west |- http);
+  \draw[->] (http) -- (svc);
+  \draw[->] (svc) -- (shr);
+  \draw[->] (shr) -- (sto);
+  \draw[->] (cli) -- (kdf);
+  \draw[->] (kdf) -- (aead);
+  \draw[->] (aead) -- (e2e);
+  \draw[->] (e2e) -- (lnk);
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống. Mọi dữ liệu gửi sang server đều đã được mã hóa. \todo{ai}{sửa cho khớp thiết kế cuối.}}
+\label{fig:kien-truc}
+\end{figure}
+
+\todo{ai}{mô tả từng thành phần trong Hình~\ref{fig:kien-truc}: nhiệm vụ, đầu vào, đầu ra, và dữ liệu nào server được/không được thấy.}
+
+\subsection{Sơ đồ luồng hoạt động}
+
+Hình~\ref{fig:luong-link} mô tả luồng chia sẻ bằng link tạm thời, luồng quan trọng nhất vì nó thể hiện cả yêu cầu server không đọc được ghi chú lẫn yêu cầu giới hạn thời gian.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex, node distance=0.85cm]
+  \node (a) at (0,0)  [font=\bfseries] {Chủ ghi chú};
+  \node (s) at (6,0)  [font=\bfseries] {Server};
+  \node (b) at (12,0) [font=\bfseries] {Người nhận};
+  \draw[dashed] (a) -- ++(0,-8.4);
+  \draw[dashed] (s) -- ++(0,-8.4);
+  \draw[dashed] (b) -- ++(0,-8.4);
+
+  \draw[->] (0,-1.0) -- node[above, align=center]{1. xin tạo link\\(note\_id, hạn, số lượt)} (6,-1.0);
+  \draw[->] (6,-2.2) -- node[above]{2. token ngẫu nhiên} (0,-2.2);
+  \node[draw, align=center, fill=gray!10] at (0,-3.3) {3. ghép link\\token + \#khóa ghi chú};
+  \draw[->, thick] (0,-4.2) -- node[above]{4. gửi link (ngoài hệ thống)} (12,-4.2);
+  \draw[->] (12,-5.1) -- node[above, align=center]{5. GET /s/token\\(không gửi phần sau \#)} (6,-5.1);
+  \node[draw, align=center, fill=gray!10] at (6,-6.0) {6. kiểm tra: thu hồi,\\hạn, số lượt};
+  \draw[->] (6,-6.9) -- node[above]{7. bản mã (hoặc lỗi)} (12,-6.9);
+  \node[draw, align=center, fill=gray!10] at (12,-7.8) {8. giải mã bằng khóa\\trong phần \#};
+\end{tikzpicture}
+\caption{Luồng chia sẻ bằng link tạm thời. \todo{ai}{thêm luồng đăng ký/đăng nhập, tải lên, và chia sẻ đầu-cuối.}}
+\label{fig:luong-link}
+\end{figure}
+
+\subsection{Công nghệ sử dụng}
+
+% TODO: đề BẮT BUỘC ghi tên và phiên bản. Lấy đúng từ Cargo.lock và từ máy dùng để chạy thử.
+% Lý do chọn mỗi thành phần nêu 1 câu, có \cite khi dựa vào chuẩn (xem references.bib).
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}p{3.2cm}p{2.2cm}p{7.8cm}@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Phiên bản} & \textbf{Vai trò và lý do chọn} \\
+\midrule
+Rust (rustc, cargo) & \todo{ai}{điền} & Ngôn ngữ và công cụ dịch \\
+aes-gcm & 0.11.1 & AES-256-GCM \cite{nist80038d,rfc5116} \\
+argon2 & 0.6.0 & Băm mật khẩu \cite{rfc9106,owasp-passwords} \\
+hkdf, sha2 & 0.13.0, 0.11.3 & Tách khóa \cite{rfc5869} \\
+x25519-dalek & 3.0.0 & Trao đổi khóa \cite{rfc7748,diffie1976new} \\
+jsonwebtoken & 12.0.0 & JWT \cite{rfc7519} \\
+zeroize, getrandom & 1.9.2, 0.4.4 & Xóa khóa khỏi bộ nhớ; ngẫu nhiên của hệ điều hành \\
+tiny\_http, ureq & 0.12.0, 3.6.0 & Server và client HTTP \\
+serde, serde\_json, base64 & 1.0.230, 1.0.157, 0.23.1 & Định dạng dữ liệu \\
+MiKTeX & \todo{ai}{điền} & Dịch báo cáo \\
+\bottomrule
+\end{tabular}
+\caption{Thư viện và công cụ. \todo{ai}{KIEM CHUNG: đối chiếu với Cargo.lock và tài liệu từng thư viện; ghi thêm bằng chứng thư viện đáng tin cậy.}}
+\label{tab:thu-vien}
+\end{table}
