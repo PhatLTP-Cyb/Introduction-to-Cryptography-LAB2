@@ -3,6 +3,8 @@
 //! Dung chung cho hai viec: boc bang `master_key` (ghi chu ca nhan) va boc bang
 //! khoa phien E2E (NV4, ghi chu gui cho nguoi khac).
 
+use zeroize::Zeroizing;
+
 use crate::{crypto::aead, Error, Key, Result};
 
 fn keywrap_aad(note_id: &str) -> String {
@@ -19,7 +21,10 @@ pub fn wrap_key(wrapping_key: &Key, note_key: &Key, note_id: &str) -> Result<Vec
 /// Go boc. Sai khoa hoac sai `note_id` phai tra ve `Error::Crypto`.
 pub fn unwrap_key(wrapping_key: &Key, wrapped: &[u8], note_id: &str) -> Result<Key> {
     let aad = keywrap_aad(note_id);
-    let raw = aead::decrypt(wrapping_key, wrapped, aad.as_bytes())?;
-    raw.try_into()
-        .map_err(|_| Error::Crypto("khoa go boc khong dung do dai 32 byte".into()))
+    let raw = Zeroizing::new(aead::decrypt(wrapping_key, wrapped, aad.as_bytes())?);
+    let key: Key = raw
+        .as_slice()
+        .try_into()
+        .map_err(|_| Error::Crypto("khoa go boc khong dung do dai 32 byte".into()))?;
+    Ok(key)
 }
