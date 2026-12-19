@@ -315,3 +315,57 @@ fn errors_do_not_leak_secrets() {
         }
     }
 }
+
+fn from_hex(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len() % 2, 0, "chuoi hex phai co do dai chan");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("ky tu hex hop le"))
+        .collect()
+}
+
+#[test]
+fn aead_decrypt_opens_blob_from_independent_implementation() {
+    // Vector KAT do cai dat doc lap (Python cryptography / OpenSSL AES-GCM) tao ra.
+    let key: [u8; 32] = from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        .try_into()
+        .expect("key 32 byte");
+    let blob = from_hex(
+        "a0a1a2a3a4a5a6a7a8a9aaabbe71120d26a363d04e45e3b27e5aacbf50ce387e\
+         b2c52d4cf76743eb5fdf1d74f23d06ab81bdcb2ce8c72f0fd98148f1d1870ef733",
+    );
+    assert_eq!(blob.len(), 65);
+
+    let plaintext = aead::decrypt(&key, &blob, b"note-kat-1").expect("giai ma KAT");
+    assert_eq!(plaintext, b"Xin chao, day la ban ro kiem thu KAT.");
+    assert!(matches!(
+        aead::decrypt(&key, &blob, b"note-kat-2"),
+        Err(Error::Crypto(_))
+    ));
+}
+
+#[test]
+fn keywrap_unwrap_opens_key_from_independent_implementation() {
+    // Vector KAT do cai dat doc lap (Python cryptography / OpenSSL AES-GCM) tao ra.
+    let wrapping_key: [u8; 32] =
+        from_hex("202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f")
+            .try_into()
+            .expect("wrapping_key 32 byte");
+    let wrapped = from_hex(
+        "b0b1b2b3b4b5b6b7b8b9babb76bb6804d6668e497a4457b14f70d379c662f0c8\
+         de1dc266b81df503897a5380a96eb8867d10db65a582949400d47d97",
+    );
+    assert_eq!(wrapped.len(), 60);
+
+    let expected_note_key: [u8; 32] =
+        from_hex("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f")
+            .try_into()
+            .expect("note_key 32 byte");
+    let unwrapped =
+        keywrap::unwrap_key(&wrapping_key, &wrapped, "note-kat-wrap").expect("go boc KAT");
+    assert_eq!(unwrapped, expected_note_key);
+    assert!(matches!(
+        keywrap::unwrap_key(&wrapping_key, &wrapped, "note-kat-other"),
+        Err(Error::Crypto(_))
+    ));
+}
