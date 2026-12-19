@@ -188,4 +188,441 @@ fn kdf_salt_does_not_reveal_whether_user_exists() {
         "salt gia phai co dinh theo ten, neu khong ke tan cong phan biet duoc"
     );
     assert_eq!(fake1.len(), 16);
+    assert_ne!(
+        fake1,
+        s.kdf_salt("ten-khac").unwrap(),
+        "moi ten mot salt gia rieng"
+    );
+
+    // Server khac pepper cho salt gia khac: ke khong co pepper khong tinh truoc duoc.
+    let other = Service::new(
+        b"pepper-khac-cua-test".to_vec(),
+        b"jwt-secret-cua-test-du-dai-32-byte!!".to_vec(),
+    );
+    assert_ne!(fake1, other.kdf_salt("khong-ton-tai").unwrap());
+}
+
+// ----- Bo sung cua NV2: kiem tra dau vao, token, kho luu tru, HTTP -----
+
+#[test]
+fn register_validates_username_and_salt() {
+    let mut s = service();
+    let salt = b"0123456789abcdef";
+    let too_long = "x".repeat(33);
+    for bad in ["co dau cach", "a/b", "ten?x", too_long.as_str(), "tên"] {
+        let r = s.register(bad, salt, b"x");
+        if test_util::skip(&r, "Service::register") {
+            return;
+        }
+        assert!(
+            matches!(r, Err(Error::Invalid(_))),
+            "ten `{bad}` phai bi tu choi"
+        );
+    }
+    assert!(
+        matches!(s.register("bob", b"ngan", b"x"), Err(Error::Invalid(_))),
+        "salt ngan"
+    );
+    assert!(
+        matches!(s.register("bob", &[0u8; 17], b"x"), Err(Error::Invalid(_))),
+        "salt phai dung 16 byte"
+    );
+    assert!(s.register("bob.nguyen_2-x", salt, b"x").is_ok());
+}
+
+#[test]
+fn password_hash_does_not_contain_pepper_or_secret() {
+    let phc = need!(
+        password::hash_password(b"login-secret-dai", b"pepper-bi-mat"),
+        "hash_password"
+    );
+    assert!(!phc.contains("pepper-bi-mat") && !phc.contains("login-secret-dai"));
+    // Chuoi PHC dung thuat toan khac (vi du argon2i) khong duoc chap nhan.
+    let downgraded = phc.replacen("$argon2id$", "$argon2i$", 1);
+    assert!(password::verify_password(b"login-secret-dai", b"pepper-bi-mat", &downgraded).is_err());
+}
+
+#[test]
+fn jwt_rejects_token_at_exact_expiry_and_other_algorithms() {
+    let secret = b"secret-32-byte-secret-32-byte-xx";
+    let token = need!(jwt::issue_token(secret, "alice", 900, NOW), "issue_token");
+    assert!(jwt::verify_token(secret, &token, NOW + 899).is_ok());
+    assert!(
+        jwt::verify_token(secret, &token, NOW + 900).is_err(),
+        "now == exp tinh la het han"
+    );
+
+    // Header doi sang HS512 ({"alg":"HS512","typ":"JWT"}) nhung giu chu ky cu: phai bi tu choi.
+    let parts: Vec<&str> = token.split('.').collect();
+    let hs512 = format!(
+        "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.{}.{}",
+        parts[1], parts[2]
+    );
+    assert!(matches!(
+        jwt::verify_token(secret, &hs512, NOW),
+        Err(Error::Auth(_))
+    ));
+}
+
+#[test]
+fn authenticate_rejects_token_from_other_server() {
+    let mut s = service();
+    need!(
+        s.register("alice", b"0123456789abcdef", b"dung"),
+        "Service::register"
+    );
+    let foreign =
+        jwt::issue_token(b"khoa-cua-server-khac-khoa-khac-xx", "alice", 900, NOW).unwrap();
+    assert!(matches!(s.authenticate(&foreign, NOW), Err(Error::Auth(_))));
+    // Token dung chu ky nhung cho nguoi dung khong ton tai.
+    let ghost = jwt::issue_token(b"jwt-secret-cua-test-du-dai-32-byte!!", "ma", 900, NOW).unwrap();
+    assert!(matches!(s.authenticate(&ghost, NOW), Err(Error::Auth(_))));
+}
+
+mod store_tests {
+    use super::*;
+    use securenotes::server::store::{Store, StoredNote};
+    use securenotes::share::ShareRecord;
+
+    fn note(id: &str, owner: &str) -> StoredNote {
+        StoredNote {
+            id: id.into(),
+            owner: owner.into(),
+            name: format!("{id}.txt"),
+            blob: vec![0xAB; 40],
+            wrapped_key: vec![0xCD; 61],
+        }
+    }
+
+    fn share(
+        token: &str,
+        note_id: &str,
+        owner: &str,
+        expires_at: u64,
+        max_views: Option<u32>,
+    ) -> ShareRecord {
+        ShareRecord {
+            token: token.into(),
+            note_id: note_id.into(),
+            owner: owner.into(),
+            expires_at,
+            max_views,
+            views: 0,
+            revoked: false,
+        }
+    }
+
+    #[test]
+    fn notes_crud_and_ownership() {
+        let mut st = Store::default();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        st.put_note(note("n2", "alice")).unwrap();
+        st.put_note(note("n3", "bob")).unwrap();
+        assert_eq!(
+            st.put_note(note("n1", "bob")),
+            Err(Error::Conflict),
+            "khong ghi de ghi chu da co"
+        );
+
+        assert_eq!(st.get_note("n1").unwrap(), note("n1", "alice"));
+        assert_eq!(st.get_note("khong-co"), Err(Error::NotFound));
+        let ids: Vec<String> = st
+            .list_notes("alice")
+            .unwrap()
+            .into_iter()
+            .map(|n| n.id)
+            .collect();
+        assert_eq!(ids, ["n1", "n2"]);
+
+        assert_eq!(
+            st.delete_note("bob", "n1"),
+            Err(Error::NotFound),
+            "khong xoa duoc ghi chu nguoi khac"
+        );
+        st.delete_note("alice", "n1").unwrap();
+        assert_eq!(st.get_note("n1"), Err(Error::NotFound));
+    }
+
+    #[test]
+    fn deleting_note_removes_its_shares() {
+        let mut st = Store::default();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        st.put_note(note("n2", "alice")).unwrap();
+        st.put_share(share("t1", "n1", "alice", NOW + 60, None))
+            .unwrap();
+        st.put_share(share("t2", "n2", "alice", NOW + 60, None))
+            .unwrap();
+        st.delete_note("alice", "n1").unwrap();
+        assert_eq!(
+            st.get_share_mut("t1").err(),
+            Some(Error::NotFound),
+            "link cua ghi chu da xoa phai mat"
+        );
+        assert!(st.get_share_mut("t2").is_ok());
+    }
+
+    #[test]
+    fn shares_owner_checks_and_removal() {
+        let mut st = Store::default();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        assert_eq!(
+            st.put_share(share("t1", "n1", "bob", NOW + 60, None)),
+            Err(Error::NotFound),
+            "chia se ghi chu nguoi khac"
+        );
+        assert_eq!(
+            st.put_share(share("t1", "khong-co", "alice", NOW + 60, None)),
+            Err(Error::NotFound)
+        );
+        st.put_share(share("t1", "n1", "alice", NOW + 60, Some(2)))
+            .unwrap();
+        assert_eq!(
+            st.put_share(share("t1", "n1", "alice", NOW + 60, None)),
+            Err(Error::Conflict)
+        );
+
+        st.get_share_mut("t1").unwrap().views += 1;
+        assert_eq!(
+            st.list_shares("alice").unwrap()[0].views,
+            1,
+            "get_share_mut phai sua ban ghi that"
+        );
+        assert!(st.list_shares("bob").unwrap().is_empty());
+
+        assert_eq!(
+            st.remove_share("bob", "t1"),
+            Err(Error::NotFound),
+            "khong huy duoc link nguoi khac"
+        );
+        st.remove_share("alice", "t1").unwrap();
+        assert_eq!(st.remove_share("alice", "t1"), Err(Error::NotFound));
+    }
+
+    #[test]
+    fn purge_removes_expired_used_up_and_revoked_links() {
+        let mut st = Store::default();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        st.put_share(share("con-han", "n1", "alice", NOW + 10, None))
+            .unwrap();
+        st.put_share(share("vua-het", "n1", "alice", NOW, None))
+            .unwrap();
+        st.put_share(share("het-luot", "n1", "alice", NOW + 10, Some(1)))
+            .unwrap();
+        st.put_share(share("thu-hoi", "n1", "alice", NOW + 10, None))
+            .unwrap();
+        st.get_share_mut("het-luot").unwrap().views = 1;
+        st.get_share_mut("thu-hoi").unwrap().revoked = true;
+
+        assert_eq!(need!(st.purge_expired(NOW), "Store::purge_expired"), 3);
+        let left: Vec<String> = st
+            .list_shares("alice")
+            .unwrap()
+            .into_iter()
+            .map(|s| s.token)
+            .collect();
+        assert_eq!(left, ["con-han"]);
+        assert_eq!(st.purge_expired(NOW).unwrap(), 0);
+        assert_eq!(st.purge_expired(NOW + 10).unwrap(), 1);
+    }
+
+    #[test]
+    fn data_file_round_trip_without_secrets() {
+        let dir = std::env::temp_dir().join(format!("securenotes-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("server-data.json");
+        let _ = std::fs::remove_file(&path);
+
+        let mut s = service();
+        s.store = Store::open(&path).unwrap();
+        need!(
+            s.register("alice", b"0123456789abcdef", b"login-secret-rat-bi-mat"),
+            "Service::register"
+        );
+        need!(s.store.put_note(note("n1", "alice")), "Store::put_note");
+        s.store
+            .put_share(share("t1", "n1", "alice", NOW + 60, Some(3)))
+            .unwrap();
+        s.store.save().unwrap();
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("login-secret-rat-bi-mat"),
+            "tep du lieu khong duoc chua login_secret"
+        );
+        assert!(
+            !text.contains("pepper-cua-test"),
+            "tep du lieu khong duoc chua pepper"
+        );
+        assert!(text.contains("$argon2id$"));
+
+        // Mo lai tu tep: du lieu con nguyen, dang nhap duoc.
+        let mut s2 = service();
+        s2.store = Store::open(&path).unwrap();
+        assert_eq!(s2.store.get_note("n1").unwrap(), note("n1", "alice"));
+        assert_eq!(s2.store.list_shares("alice").unwrap()[0].max_views, Some(3));
+        assert!(s2.login("alice", b"login-secret-rat-bi-mat", NOW).is_ok());
+
+        std::fs::write(&path, "{ khong phai json").unwrap();
+        assert!(
+            Store::open(&path).is_err(),
+            "tep hong phai bao loi, khong am tham bat dau rong"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+mod http_tests {
+    use super::*;
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine as _;
+    use securenotes::server::http;
+
+    /// Mo server that tren cong ngau nhien, tra ve dia chi goc.
+    fn start() -> String {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        std::thread::spawn(move || http::serve_on(service(), server));
+        format!("http://127.0.0.1:{port}")
+    }
+
+    fn post(
+        url: &str,
+        token: Option<&str>,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value, u16> {
+        let mut req = ureq::post(url).header("Content-Type", "application/json");
+        if let Some(t) = token {
+            req = req.header("Authorization", format!("Bearer {t}"));
+        }
+        match req.send(body.to_string()) {
+            Ok(mut r) => Ok(serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap()),
+            Err(ureq::Error::StatusCode(c)) => Err(c),
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    fn get(url: &str, token: Option<&str>) -> Result<serde_json::Value, u16> {
+        let mut req = ureq::get(url);
+        if let Some(t) = token {
+            req = req.header("Authorization", format!("Bearer {t}"));
+        }
+        match req.call() {
+            Ok(mut r) => Ok(serde_json::from_str(&r.body_mut().read_to_string().unwrap()).unwrap()),
+            Err(ureq::Error::StatusCode(c)) => Err(c),
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    fn delete(url: &str, token: &str) -> Result<(), u16> {
+        match ureq::delete(url)
+            .header("Authorization", format!("Bearer {token}"))
+            .call()
+        {
+            Ok(_) => Ok(()),
+            Err(ureq::Error::StatusCode(c)) => Err(c),
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn register_login_upload_download_delete_over_http() {
+        // Bo qua khi phan NV2 chua cai (giong cac test khac).
+        if test_util::skip(
+            &service().register("x", b"0123456789abcdef", b"x"),
+            "Service::register",
+        ) {
+            return;
+        }
+        let base = start();
+        let salt = B64.encode(b"0123456789abcdef");
+        let secret = B64.encode(b"login-secret-alice");
+
+        post(
+            &format!("{base}/register"),
+            None,
+            serde_json::json!({"username": "alice", "kdf_salt": salt, "login_secret": secret}),
+        )
+        .unwrap();
+        assert_eq!(
+            post(
+                &format!("{base}/register"),
+                None,
+                serde_json::json!({"username": "alice", "kdf_salt": salt, "login_secret": secret})
+            ),
+            Err(409)
+        );
+        assert_eq!(
+            get(&format!("{base}/salt?user=alice"), None).unwrap()["kdf_salt"],
+            salt
+        );
+        let fake = get(&format!("{base}/salt?user=khong-ton-tai"), None).unwrap();
+        assert_eq!(
+            B64.decode(fake["kdf_salt"].as_str().unwrap())
+                .unwrap()
+                .len(),
+            16
+        );
+
+        assert_eq!(
+            post(
+                &format!("{base}/login"),
+                None,
+                serde_json::json!({"username": "alice", "login_secret": B64.encode(b"sai")})
+            ),
+            Err(401)
+        );
+        let login = post(
+            &format!("{base}/login"),
+            None,
+            serde_json::json!({"username": "alice", "login_secret": secret}),
+        )
+        .unwrap();
+        let token = login["token"].as_str().unwrap().to_string();
+
+        // Khong co token hoac token rac -> 401.
+        assert_eq!(get(&format!("{base}/notes"), None), Err(401));
+        assert_eq!(get(&format!("{base}/notes"), Some("rac")), Err(401));
+
+        let blob = B64.encode([7u8; 45]);
+        let wk = B64.encode([9u8; 61]);
+        let note = serde_json::json!({"id": "note-1", "name": "ghichu.txt", "blob": blob, "wrapped_key": wk});
+        post(&format!("{base}/notes"), Some(&token), note.clone()).unwrap();
+        assert_eq!(post(&format!("{base}/notes"), Some(&token), note), Err(409));
+        assert_eq!(
+            post(
+                &format!("{base}/notes"),
+                Some(&token),
+                serde_json::json!({"id": "../x", "name": "a", "blob": blob, "wrapped_key": wk})
+            ),
+            Err(400)
+        );
+
+        let list = get(&format!("{base}/notes"), Some(&token)).unwrap();
+        assert_eq!(list["notes"][0]["id"], "note-1");
+        assert_eq!(list["notes"][0]["size"], 45);
+        let got = get(&format!("{base}/notes/note-1"), Some(&token)).unwrap();
+        assert_eq!(got["blob"], blob);
+        assert_eq!(got["wrapped_key"], wk);
+
+        // Nguoi khac khong doc, khong xoa duoc ghi chu cua alice.
+        post(
+            &format!("{base}/register"),
+            None,
+            serde_json::json!({"username": "bob", "kdf_salt": salt, "login_secret": secret}),
+        )
+        .unwrap();
+        let bob = post(
+            &format!("{base}/login"),
+            None,
+            serde_json::json!({"username": "bob", "login_secret": secret}),
+        )
+        .unwrap();
+        let bob = bob["token"].as_str().unwrap();
+        assert_eq!(get(&format!("{base}/notes/note-1"), Some(bob)), Err(404));
+        assert_eq!(delete(&format!("{base}/notes/note-1"), bob), Err(404));
+
+        delete(&format!("{base}/notes/note-1"), &token).unwrap();
+        assert_eq!(get(&format!("{base}/notes/note-1"), Some(&token)), Err(404));
+        assert_eq!(get(&format!("{base}/khong-co"), None), Err(404));
+    }
 }
