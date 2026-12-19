@@ -12,7 +12,10 @@ fn both_sides_derive_the_same_session_key() {
     let (alice_sk, alice_pk) = need!(e2e::generate_keypair(), "generate_keypair");
     let (bob_sk, bob_pk) = e2e::generate_keypair().unwrap();
     let ctx = b"note-1|alice|bob";
-    let k_alice = need!(e2e::derive_session_key(&alice_sk, &bob_pk, ctx), "derive_session_key");
+    let k_alice = need!(
+        e2e::derive_session_key(&alice_sk, &bob_pk, ctx),
+        "derive_session_key"
+    );
     let k_bob = e2e::derive_session_key(&bob_sk, &alice_pk, ctx).unwrap();
     assert_eq!(k_alice, k_bob);
     assert_ne!(k_alice, [0u8; 32]);
@@ -22,9 +25,15 @@ fn both_sides_derive_the_same_session_key() {
 fn session_key_is_not_the_raw_dh_output_and_depends_on_context() {
     let (a_sk, _) = need!(e2e::generate_keypair(), "generate_keypair");
     let (_, b_pk) = e2e::generate_keypair().unwrap();
-    let k1 = need!(e2e::derive_session_key(&a_sk, &b_pk, b"note-1"), "derive_session_key");
+    let k1 = need!(
+        e2e::derive_session_key(&a_sk, &b_pk, b"note-1"),
+        "derive_session_key"
+    );
     let k2 = e2e::derive_session_key(&a_sk, &b_pk, b"note-2").unwrap();
-    assert_ne!(k1, k2, "moi lan chia se phai co khoa phien rieng (HKDF info)");
+    assert_ne!(
+        k1, k2,
+        "moi lan chia se phai co khoa phien rieng (HKDF info)"
+    );
 }
 
 #[test]
@@ -42,7 +51,10 @@ fn third_party_cannot_derive_the_key() {
     let (bob_sk, bob_pk) = e2e::generate_keypair().unwrap();
     let (eve_sk, _) = e2e::generate_keypair().unwrap();
     let ctx = b"ctx";
-    let real = need!(e2e::derive_session_key(&bob_sk, &alice_pk, ctx), "derive_session_key");
+    let real = need!(
+        e2e::derive_session_key(&bob_sk, &alice_pk, ctx),
+        "derive_session_key"
+    );
     // Eve chi co hai khoa cong khai va khoa bi mat cua chinh minh.
     let eve1 = e2e::derive_session_key(&eve_sk, &bob_pk, ctx).unwrap();
     let eve2 = e2e::derive_session_key(&eve_sk, &alice_pk, ctx).unwrap();
@@ -54,7 +66,10 @@ fn third_party_cannot_derive_the_key() {
 fn low_order_public_key_is_rejected() {
     let (sk, _) = need!(e2e::generate_keypair(), "generate_keypair");
     // Diem bac thap: DH ra toan 0, ai cung tinh duoc.
-    assert!(e2e::derive_session_key(&sk, &[0u8; 32], b"ctx").is_err(), "khoa cong khai toan 0 phai bi tu choi");
+    assert!(
+        e2e::derive_session_key(&sk, &[0u8; 32], b"ctx").is_err(),
+        "khoa cong khai toan 0 phai bi tu choi"
+    );
 }
 
 #[test]
@@ -75,14 +90,23 @@ fn end_to_end_note_key_transfer() {
     let (mut eph_sk, eph_pk) = e2e::generate_keypair().unwrap();
     let ctx = b"note-1|alice|bob";
     let note_key = need!(aead::generate_note_key(), "generate_note_key");
-    let session_a = need!(e2e::derive_session_key(&eph_sk, &bob_pk, ctx), "derive_session_key");
-    let envelope = need!(keywrap::wrap_key(&session_a, &note_key, "note-1"), "wrap_key");
+    let session_a = need!(
+        e2e::derive_session_key(&eph_sk, &bob_pk, ctx),
+        "derive_session_key"
+    );
+    let envelope = need!(
+        keywrap::wrap_key(&session_a, &note_key, "note-1"),
+        "wrap_key"
+    );
     eph_sk.zeroize(); // khoa tam thoi bi huy sau khi dung
     assert_eq!(eph_sk, [0u8; 32]);
 
     // Server chi thay (eph_pk, envelope). Bob go boc.
     let session_b = e2e::derive_session_key(&bob_sk, &eph_pk, ctx).unwrap();
-    assert_eq!(keywrap::unwrap_key(&session_b, &envelope, "note-1").unwrap(), note_key);
+    assert_eq!(
+        keywrap::unwrap_key(&session_b, &envelope, "note-1").unwrap(),
+        note_key
+    );
 }
 
 fn from_hex_32(hex: &str) -> [u8; 32] {
@@ -108,10 +132,8 @@ const RFC7748_ALICE_SK_HEX: &str =
     "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
 const RFC7748_ALICE_PK_HEX: &str =
     "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a";
-const RFC7748_BOB_SK_HEX: &str =
-    "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb";
-const RFC7748_BOB_PK_HEX: &str =
-    "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f";
+const RFC7748_BOB_SK_HEX: &str = "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb";
+const RFC7748_BOB_PK_HEX: &str = "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f";
 const RFC7748_SHARED_K_HEX: &str =
     "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
 
@@ -233,8 +255,7 @@ fn derive_session_key_matches_independent_python_cryptography_golden_vector() {
 #[test]
 fn error_messages_do_not_leak_secret_or_key_material() {
     let secret = from_hex_32(RFC7748_ALICE_SK_HEX);
-    let low_order =
-        from_hex_32("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800");
+    let low_order = from_hex_32("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800");
     let ctx = e2e::make_context("note-secret-leak", "alice", "bob");
 
     let err = e2e::derive_session_key(&secret, &low_order, &ctx).unwrap_err();
