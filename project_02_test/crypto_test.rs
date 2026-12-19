@@ -14,7 +14,12 @@ use securenotes::Error;
 #[test]
 fn aead_round_trip() {
     let key = need!(aead::generate_note_key(), "generate_note_key");
-    for msg in [&b""[..], b"x", b"ghi chu tieng Viet co dau", &[0u8; 100_000]] {
+    for msg in [
+        &b""[..],
+        b"x",
+        b"ghi chu tieng Viet co dau",
+        &[0u8; 100_000],
+    ] {
         let blob = need!(aead::encrypt(&key, msg, b"note-1"), "encrypt");
         assert_eq!(aead::decrypt(&key, &blob, b"note-1").unwrap(), msg);
     }
@@ -27,7 +32,10 @@ fn ciphertext_hides_plaintext_and_has_overhead() {
     let blob = need!(aead::encrypt(&key, msg, b"n"), "encrypt");
     assert_eq!(blob.len(), 1 + aead::NONCE_LEN + msg.len() + aead::TAG_LEN);
     assert_eq!(blob[0], aead::BLOB_VERSION);
-    assert!(!blob.windows(msg.len()).any(|w| w == msg), "ban ro lo trong blob");
+    assert!(
+        !blob.windows(msg.len()).any(|w| w == msg),
+        "ban ro lo trong blob"
+    );
 }
 
 #[test]
@@ -36,7 +44,11 @@ fn nonce_is_fresh_each_time() {
     let a = need!(aead::encrypt(&key, b"same", b"n"), "encrypt");
     let b = need!(aead::encrypt(&key, b"same", b"n"), "encrypt");
     assert_ne!(a, b, "cung khoa, cung ban ro phai ra blob khac nhau");
-    assert_ne!(a[1..1 + aead::NONCE_LEN], b[1..1 + aead::NONCE_LEN], "nonce bi dung lai");
+    assert_ne!(
+        a[1..1 + aead::NONCE_LEN],
+        b[1..1 + aead::NONCE_LEN],
+        "nonce bi dung lai"
+    );
 }
 
 #[test]
@@ -55,11 +67,17 @@ fn tampering_is_detected() {
     for i in 0..blob.len() {
         let mut bad = blob.clone();
         bad[i] ^= 1;
-        assert!(matches!(aead::decrypt(&key, &bad, b"n"), Err(Error::Crypto(_))), "byte {i} sua ma van giai ma duoc");
+        assert!(
+            matches!(aead::decrypt(&key, &bad, b"n"), Err(Error::Crypto(_))),
+            "byte {i} sua ma van giai ma duoc"
+        );
     }
     // Cat ngan.
     assert!(aead::decrypt(&key, &blob[..blob.len() - 1], b"n").is_err());
-    assert!(aead::decrypt(&key, &blob[..5], b"n").is_err(), "blob ngan hon nonce khong duoc panic");
+    assert!(
+        aead::decrypt(&key, &blob[..5], b"n").is_err(),
+        "blob ngan hon nonce khong duoc panic"
+    );
     assert!(aead::decrypt(&key, &[], b"n").is_err());
 }
 
@@ -69,7 +87,10 @@ fn wrong_key_or_wrong_aad_fails() {
     let k2 = need!(aead::generate_note_key(), "generate_note_key");
     let blob = need!(aead::encrypt(&k1, b"secret", b"note-1"), "encrypt");
     assert!(aead::decrypt(&k2, &blob, b"note-1").is_err(), "sai khoa");
-    assert!(aead::decrypt(&k1, &blob, b"note-2").is_err(), "sai AAD: blob khong duoc doi sang ghi chu khac");
+    assert!(
+        aead::decrypt(&k1, &blob, b"note-2").is_err(),
+        "sai AAD: blob khong duoc doi sang ghi chu khac"
+    );
 }
 
 #[test]
@@ -77,8 +98,15 @@ fn kdf_is_deterministic_and_separates_login_from_master() {
     let salt = need!(kdf::generate_salt(), "generate_salt");
     let (login1, master1) = need!(kdf::derive_login_and_master("mat-khau-1", &salt), "derive");
     let (login2, master2) = kdf::derive_login_and_master("mat-khau-1", &salt).unwrap();
-    assert_eq!((login1, master1), (login2, master2), "cung dau vao phai ra cung ket qua");
-    assert_ne!(login1, master1, "login_secret va master_key phai doc lap, neu khong server tinh ra master_key");
+    assert_eq!(
+        (login1, master1),
+        (login2, master2),
+        "cung dau vao phai ra cung ket qua"
+    );
+    assert_ne!(
+        login1, master1,
+        "login_secret va master_key phai doc lap, neu khong server tinh ra master_key"
+    );
 
     let (login3, _) = kdf::derive_login_and_master("mat-khau-2", &salt).unwrap();
     assert_ne!(login1, login3, "khac mat khau");
@@ -94,11 +122,20 @@ fn keywrap_round_trip_and_binding() {
     let note_key = aead::generate_note_key().unwrap();
     let wrapped = need!(keywrap::wrap_key(&master, &note_key, "note-1"), "wrap_key");
     assert_ne!(&wrapped[..], &note_key[..]);
-    assert_eq!(keywrap::unwrap_key(&master, &wrapped, "note-1").unwrap(), note_key);
+    assert_eq!(
+        keywrap::unwrap_key(&master, &wrapped, "note-1").unwrap(),
+        note_key
+    );
 
     let other = aead::generate_note_key().unwrap();
-    assert!(keywrap::unwrap_key(&other, &wrapped, "note-1").is_err(), "sai khoa boc");
-    assert!(keywrap::unwrap_key(&master, &wrapped, "note-2").is_err(), "sai note_id");
+    assert!(
+        keywrap::unwrap_key(&other, &wrapped, "note-1").is_err(),
+        "sai khoa boc"
+    );
+    assert!(
+        keywrap::unwrap_key(&master, &wrapped, "note-2").is_err(),
+        "sai note_id"
+    );
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -145,13 +182,19 @@ fn appending_or_removing_a_byte_is_rejected() {
     let mut extended = blob.clone();
     extended.push(0x00);
     assert!(
-        matches!(aead::decrypt(&key, &extended, b"note-len"), Err(Error::Crypto(_))),
+        matches!(
+            aead::decrypt(&key, &extended, b"note-len"),
+            Err(Error::Crypto(_))
+        ),
         "them 1 byte vao cuoi blob phai bi tu choi"
     );
 
     let truncated = &blob[..blob.len() - 1];
     assert!(
-        matches!(aead::decrypt(&key, truncated, b"note-len"), Err(Error::Crypto(_))),
+        matches!(
+            aead::decrypt(&key, truncated, b"note-len"),
+            Err(Error::Crypto(_))
+        ),
         "bo byte cuoi cua blob phai bi tu choi"
     );
 }
@@ -167,7 +210,10 @@ fn flipping_any_byte_of_nonce_ciphertext_or_tag_is_rejected() {
         let mut tampered = blob.clone();
         tampered[idx] ^= 0x01;
         assert!(
-            matches!(aead::decrypt(&key, &tampered, b"note-20"), Err(Error::Crypto(_))),
+            matches!(
+                aead::decrypt(&key, &tampered, b"note-20"),
+                Err(Error::Crypto(_))
+            ),
             "lat bit tai vi tri {idx} phai bi tu choi"
         );
     }
@@ -313,9 +359,18 @@ fn errors_do_not_leak_secrets() {
         for text in [&display, &debug] {
             assert!(!text.contains(password), "loi lam lo mat khau: {text}");
             assert!(!text.contains(&key_hex), "loi lam lo hex cua key: {text}");
-            assert!(!text.contains(&wrong_key_hex), "loi lam lo hex cua wrong_key: {text}");
-            assert!(!text.contains(&key_debug), "loi lam lo Debug cua key: {text}");
-            assert!(!text.contains(&wrong_key_debug), "loi lam lo Debug cua wrong_key: {text}");
+            assert!(
+                !text.contains(&wrong_key_hex),
+                "loi lam lo hex cua wrong_key: {text}"
+            );
+            assert!(
+                !text.contains(&key_debug),
+                "loi lam lo Debug cua key: {text}"
+            );
+            assert!(
+                !text.contains(&wrong_key_debug),
+                "loi lam lo Debug cua wrong_key: {text}"
+            );
             assert!(!text.contains(plaintext), "loi lam lo ban ro: {text}");
         }
     }
@@ -360,8 +415,7 @@ fn keywrap_unwrap_opens_key_from_independent_implementation() {
     assert_eq!(wrapped.len(), 61);
 
     let expected_note_key: [u8; 32] = core::array::from_fn(|i| (0x40 + i) as u8);
-    let unwrapped =
-        keywrap::unwrap_key(&wrapping_key, &wrapped, "note-1").expect("go boc KAT v1");
+    let unwrapped = keywrap::unwrap_key(&wrapping_key, &wrapped, "note-1").expect("go boc KAT v1");
     assert_eq!(unwrapped, expected_note_key);
     assert!(matches!(
         keywrap::unwrap_key(&wrapping_key, &wrapped, "note-2"),
@@ -427,7 +481,10 @@ fn blob_without_version_byte_in_aad_is_rejected() {
     forged.extend_from_slice(&ct);
 
     assert!(
-        matches!(aead::decrypt(&key, &forged, caller_aad), Err(Error::Crypto(_))),
+        matches!(
+            aead::decrypt(&key, &forged, caller_aad),
+            Err(Error::Crypto(_))
+        ),
         "blob khong xac thuc byte phien ban trong AAD phai bi tu choi"
     );
 }
