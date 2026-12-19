@@ -15,9 +15,9 @@ use zeroize::Zeroizing;
 use crate::{Error, Key, Result};
 
 const SALT_LEN: usize = 16;
-const ARGON2_M_COST_KIB: u32 = 19_456;
-const ARGON2_T_COST: u32 = 2;
-const ARGON2_P_COST: u32 = 1;
+const ARGON2_M_COST_KIB: u32 = 65_536;
+const ARGON2_T_COST: u32 = 3;
+const ARGON2_P_COST: u32 = 4;
 const ARGON2_OUT_LEN: usize = 32;
 
 const HKDF_INFO_LOGIN: &[u8] = b"securenotes-v1-login-secret";
@@ -43,15 +43,15 @@ pub fn derive_login_and_master(password: &str, salt: &[u8]) -> Result<(Key, Key)
         .map_err(|e| Error::Crypto(format!("dan xuat Argon2id that bai: {e}")))?;
 
     let hkdf = Hkdf::<Sha256>::new(None, &*intermediate);
-    let mut login_secret = [0u8; 32];
-    let mut master_key = [0u8; 32];
+    let mut login_secret = Zeroizing::new([0u8; 32]);
+    let mut master_key = Zeroizing::new([0u8; 32]);
 
-    hkdf.expand(HKDF_INFO_LOGIN, &mut login_secret)
+    hkdf.expand(HKDF_INFO_LOGIN, &mut *login_secret)
         .map_err(|e| Error::Crypto(format!("HKDF expand login_secret that bai: {e}")))?;
-    hkdf.expand(HKDF_INFO_MASTER, &mut master_key)
+    hkdf.expand(HKDF_INFO_MASTER, &mut *master_key)
         .map_err(|e| Error::Crypto(format!("HKDF expand master_key that bai: {e}")))?;
 
-    Ok((login_secret, master_key))
+    Ok((*login_secret, *master_key))
 }
 
 /// Sinh salt ngau nhien 16 byte cho nguoi dung moi.
