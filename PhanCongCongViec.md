@@ -43,7 +43,7 @@ Khác với Lab 01: có thêm **server** chạy thật (HTTP), nên có thêm nh
 | Mã | Nhiệm vụ | Phụ trách (?) | Kiểm tra chéo | Phụ thuộc | Hạn (tạm) | Sản phẩm đầu ra | Yêu cầu đạt được |
 |---|---|---|---|---|---|---|---|
 | NV1 | Mã hóa lõi ở client | chờ bỏ phiếu | chờ bỏ phiếu | Không | 18/12 | `src/crypto/*.rs` | - Cài đủ 7 hàm ở mục 4.1<br>- AES-256-GCM, nonce ngẫu nhiên mới mỗi lần, mỗi ghi chú một khóa riêng<br>- Dẫn xuất `login_secret` và `master_key` độc lập từ mật khẩu<br>- Sai khóa, sai AAD, sửa một byte bất kỳ đều bị phát hiện<br>- `cargo test --test crypto_test` báo hết `ok`, không còn `CHUA CAI` |
-| NV2 | Xác thực và server | chờ bỏ phiếu | chờ bỏ phiếu | NV1 (kdf) | 23/12 | `src/auth/*.rs`, `src/server/*.rs`<br>`src/bin/server.rs` | - Cài đủ 18 hàm ở mục 4.2<br>- Mật khẩu lưu bằng Argon2id + salt riêng + pepper; server không bao giờ nhận mật khẩu gốc<br>- JWT sống ngắn, từ chối token sửa, hết hạn, `alg: none`<br>- Sai tên và sai mật khẩu báo cùng một lỗi<br>- Pepper và khóa JWT đọc từ biến môi trường, không nằm trong mã nguồn<br>- `cargo test --test auth_test` đạt hết |
+| NV2 | Xác thực và server | Võ Văn Cường | Lê Tấn Phát | NV1 (kdf) | 23/12 | `src/auth/*.rs`, `src/server/*.rs`<br>`src/bin/server.rs` | - Cài đủ 18 hàm ở mục 4.2<br>- Mật khẩu lưu bằng Argon2id + salt riêng + pepper; server không bao giờ nhận mật khẩu gốc<br>- JWT sống ngắn, từ chối token sửa, hết hạn, `alg: none`<br>- Sai tên và sai mật khẩu báo cùng một lỗi<br>- Pepper và khóa JWT đọc từ biến môi trường, không nằm trong mã nguồn<br>- `cargo test --test auth_test` đạt hết |
 | NV3 | Link tạm thời | chờ bỏ phiếu | chờ bỏ phiếu | NV1 | 21/12 | `src/share/mod.rs`<br>API chia sẻ trong `server/http.rs` (nối với NV2) | - Cài đủ 4 hàm ở mục 4.3<br>- Khóa ghi chú nằm sau dấu `#` của URL, không bao giờ gửi lên server<br>- Server thực thi hạn dùng, số lượt, thu hồi; xóa dữ liệu hết hạn tự động<br>- `cargo test --test share_test` đạt hết |
 | NV4 | Mã hóa đầu-cuối | chờ bỏ phiếu | chờ bỏ phiếu | NV1 | 23/12 | `src/e2e/mod.rs`<br>API khóa/phong bì trong `server/http.rs` | - Cài đủ 3 hàm ở mục 4.4<br>- X25519 + HKDF, khóa phiên khác nhau cho mỗi lần chia sẻ<br>- Từ chối khóa công khai bậc thấp<br>- Khóa tạm và khóa phiên bị xóa khỏi bộ nhớ sau khi dùng<br>- Có dấu vân tay khóa để chống man-in-the-middle<br>- `cargo test --test e2e_test` đạt hết |
 | NV5 | Client dòng lệnh và ghép hệ thống | Lê Tấn Phát (thành viên A) | chờ bỏ phiếu | NV1–NV4 | 25/12 | `src/client/mod.rs`<br>`src/bin/client.rs` | - Đủ các lệnh ở mục 4.5: đăng ký, đăng nhập, tải lên, liệt kê, tải về, chia sẻ, mở link, hủy chia sẻ, xóa, gửi E2E, hộp thư<br>- Mã hóa xảy ra trước khi dữ liệu rời máy: kiểm tra bằng cách xem tệp server lưu<br>- `master_key` không ghi ra đĩa<br>- Kịch bản chạy thử từ đầu đến cuối (README, mục "Chạy thử") chạy được |
@@ -83,18 +83,18 @@ Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm: t
 
 | Xong | Hàm | Việc cần làm |
 |---|---|---|
-| ☐ | `password::hash_password` | Argon2id, salt ngẫu nhiên mỗi lần, kết hợp pepper; trả chuỗi PHC |
-| ☐ | `password::verify_password` | `Ok(true)` / `Ok(false)`; chuỗi PHC hỏng trả `Err`, không panic |
-| ☐ | `jwt::issue_token` | Cấp JWT với `sub`, `exp = now + ttl` |
-| ☐ | `jwt::verify_token` | Kiểm tra chữ ký và hạn theo `now` truyền vào; từ chối `alg: none` |
-| ☐ | `Service::register` | Trùng tên → `Conflict`; tên hoặc secret rỗng → `Invalid` |
-| ☐ | `Service::kdf_salt` | Trả salt thật; với tên không tồn tại trả salt giả cố định theo tên |
-| ☐ | `Service::login` | Sai tên và sai mật khẩu cùng báo một lỗi `Auth` |
-| ☐ | `Service::authenticate` | Kiểm tra token, trả tên người dùng |
-| ☐ | `Store::put_note`, `get_note`, `list_notes`, `delete_note` | Kho ghi chú đã mã hóa (xóa ghi chú phải xóa luôn link chia sẻ) |
-| ☐ | `Store::put_share`, `get_share_mut`, `list_shares`, `remove_share` | Kho bản ghi chia sẻ |
-| ☐ | `Store::purge_expired` | Xóa bản ghi hết hạn, trả số bản ghi đã xóa |
-| ☐ | `http::serve` | Bảng đường dẫn trong đầu tệp `server/http.rs`; mặc định chỉ nghe `127.0.0.1` |
+| ☑ | `password::hash_password` | Argon2id, salt ngẫu nhiên mỗi lần, kết hợp pepper; trả chuỗi PHC |
+| ☑ | `password::verify_password` | `Ok(true)` / `Ok(false)`; chuỗi PHC hỏng trả `Err`, không panic |
+| ☑ | `jwt::issue_token` | Cấp JWT với `sub`, `exp = now + ttl` |
+| ☑ | `jwt::verify_token` | Kiểm tra chữ ký và hạn theo `now` truyền vào; từ chối `alg: none` |
+| ☑ | `Service::register` | Trùng tên → `Conflict`; tên hoặc secret rỗng → `Invalid` |
+| ☑ | `Service::kdf_salt` | Trả salt thật; với tên không tồn tại trả salt giả cố định theo tên |
+| ☑ | `Service::login` | Sai tên và sai mật khẩu cùng báo một lỗi `Auth` |
+| ☑ | `Service::authenticate` | Kiểm tra token, trả tên người dùng |
+| ☑ | `Store::put_note`, `get_note`, `list_notes`, `delete_note` | Kho ghi chú đã mã hóa (xóa ghi chú phải xóa luôn link chia sẻ) |
+| ☑ | `Store::put_share`, `get_share_mut`, `list_shares`, `remove_share` | Kho bản ghi chia sẻ |
+| ☑ | `Store::purge_expired` | Xóa bản ghi hết hạn, trả số bản ghi đã xóa |
+| ☑ | `http::serve` | Bảng đường dẫn trong đầu tệp `server/http.rs`; mặc định chỉ nghe `127.0.0.1` |
 
 ### 4.3. NV3: `src/share/mod.rs`
 
@@ -244,7 +244,7 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
 | NV1 | Chưa bắt đầu | | |
-| NV2 | Chưa bắt đầu | | |
+| NV2 | Xong phần mã, chờ kiểm chéo | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 19/19. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
 | NV3 | Chưa bắt đầu | | |
 | NV4 | Chưa bắt đầu | | |
 | NV5 | Chưa bắt đầu | | |

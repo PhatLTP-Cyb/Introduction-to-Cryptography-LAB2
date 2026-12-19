@@ -7,6 +7,7 @@ target/
 *.session
 notes-data/
 server-data.json
+server-data.json.tmp
 
 # LaTeX
 *.aux
