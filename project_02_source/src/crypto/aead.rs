@@ -31,7 +31,13 @@ pub fn encrypt(key: &Key, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let cipher = Aes256Gcm::new(&Array(*key));
     let nonce = Array(nonce_bytes);
     let ciphertext = cipher
-        .encrypt(&nonce, Payload { msg: plaintext, aad })
+        .encrypt(
+            &nonce,
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
         .map_err(|_| Error::Crypto("ma hoa AES-256-GCM that bai".into()))?;
 
     let mut blob = Vec::with_capacity(NONCE_LEN + ciphertext.len());
@@ -55,6 +61,12 @@ pub fn decrypt(key: &Key, blob: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let cipher = Aes256Gcm::new(&Array(*key));
     let nonce = Array(nonce_bytes);
     cipher
-        .decrypt(&nonce, Payload { msg: ciphertext, aad })
+        .decrypt(
+            &nonce,
+            Payload {
+                msg: ciphertext,
+                aad,
+            },
+        )
         .map_err(|_| Error::Crypto("giai ma hoac xac thuc that bai".into()))
 }
