@@ -252,7 +252,7 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
 | NV1 | Chưa bắt đầu | | |
-| NV2 | Đã sửa theo review của Phát, chờ duyệt lại | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 25/25. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian chờ, mỗi kết nối một luồng), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, giới hạn 10 lần đăng ký/đăng nhập mỗi phút mỗi IP; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
+| NV2 | Đã sửa theo review của Phát (lần 2), chờ duyệt lại | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 27/27. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian đọc, gửi và đọc bỏ sau khi trả lời; mỗi kết nối một luồng; mỗi IP tối đa 16 kết nối), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, mỗi IP mỗi phút tối đa 10 lần đăng ký/đăng nhập sai và 60 lần tính cả đăng nhập đúng; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4; Argon2 ở bản debug được bật tối ưu. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
 | NV3 | Chưa bắt đầu | | |
 | NV4 | Chưa bắt đầu | | |
 | NV5 | Chưa bắt đầu | | |

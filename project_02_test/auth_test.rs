@@ -827,6 +827,74 @@ mod http_tests {
     }
 
     #[test]
+    fn client_dripping_after_response_is_cut_off() {
+        if !nv2_ready() {
+            return;
+        }
+        let addr = start_addr();
+        // Kich ban review PR #22: nhan tra loi roi gui tiep tung byte. Truoc day server doc bo
+        // den 64 KiB, moi byte gia han them 1 giay, nen giu duoc luong xu ly ~18 gio.
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s.write_all(b"GET //x HTTP/1.1\r\nHost: t\r\n\r\n").unwrap();
+        let mut resp = Vec::new();
+        s.read_to_end(&mut resp).unwrap();
+        assert!(resp.starts_with(b"HTTP/1.1 400"));
+
+        let started = Instant::now();
+        let mut cut_off = None;
+        while started.elapsed() < Duration::from_secs(15) {
+            // Server da dong ket noi thi he dieu hanh tra RST, lan gui sau bao loi.
+            if s.write_all(b"x").is_err() {
+                cut_off = Some(started.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let cut_off = cut_off.expect("server van giu ket noi sau 15 giay");
+        assert!(
+            cut_off < http::DRAIN_DEADLINE + Duration::from_secs(5),
+            "server giu ket noi {cut_off:?}"
+        );
+    }
+
+    #[test]
+    fn one_ip_cannot_take_every_connection() {
+        if !nv2_ready() {
+            return;
+        }
+        let addr = start_addr();
+        // Du MAX_CONNECTIONS_PER_IP ket noi chua gui het header (server cho moi ket noi toi da
+        // 10 giay). Server nhan ket noi theo thu tu nen ca nhom duoc nhan truoc ket noi sau.
+        let hogs: Vec<TcpStream> = (0..http::MAX_CONNECTIONS_PER_IP)
+            .map(|_| {
+                let mut s = TcpStream::connect(addr).unwrap();
+                s.write_all(b"GET /salt?user=a HTTP/1.1\r\n").unwrap();
+                s
+            })
+            .collect();
+        // Ket noi tiep theo tu cung dia chi bi tu choi ngay. Khong gui gi de server dong
+        // ket noi em (gui roi bi dong khi chua doc thi co the mat tra loi vi RST).
+        let resp = raw(addr, b"");
+        assert!(resp.starts_with("HTTP/1.1 429"), "{resp}");
+
+        // Dong nhom ket noi chiem cho: cho duoc tra lai, client moi lai duoc phuc vu.
+        drop(hogs);
+        let started = Instant::now();
+        loop {
+            let resp = raw(addr, b"GET /salt?user=a HTTP/1.1\r\nHost: t\r\n\r\n");
+            if resp.starts_with("HTTP/1.1 200") {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "cho chua duoc tra: {resp}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[test]
     fn paths_are_canonical_and_share_tokens_stay_out_of_logs() {
         assert_eq!(http::redact_for_log("/s/BI-MAT"), "/s/<token>");
         assert_eq!(http::redact_for_log("/shares/BI-MAT"), "/shares/<token>");
@@ -877,13 +945,36 @@ mod http_tests {
             return;
         }
         let base = start();
-        // Than rong: 400 nhanh, khong ton Argon2, nhung van tinh vao gioi han.
-        for _ in 0..http::AUTH_RATE_LIMIT {
+        let salt = B64.encode(b"0123456789abcdef");
+        let secret = B64.encode(b"login-secret-alice");
+        let login = |s: &str| {
+            post(
+                &format!("{base}/login"),
+                None,
+                serde_json::json!({"username": "alice", "login_secret": s}),
+            )
+        };
+        // Dang ky tinh mot luot.
+        post(
+            &format!("{base}/register"),
+            None,
+            serde_json::json!({"username": "alice", "kdf_salt": salt, "login_secret": secret}),
+        )
+        .unwrap();
+        // Dang nhap dung khong tinh: client NV5 dang nhap lai truoc moi lenh can khoa.
+        for _ in 0..http::AUTH_RATE_LIMIT + 5 {
+            assert!(login(&secret).is_ok());
+        }
+        // Dang nhap sai tinh; yeu cau sai (than rong: 400, khong ton Argon2) cung tinh.
+        assert_eq!(login(&B64.encode(b"sai")), Err(401));
+        for _ in 2..http::AUTH_RATE_LIMIT {
             assert_eq!(
                 post(&format!("{base}/login"), None, serde_json::json!({})),
                 Err(400)
             );
         }
+        // Du `AUTH_RATE_LIMIT` luot: moi lan thu tiep, ke ca dung mat khau, bi chan het cua so.
+        assert_eq!(login(&secret), Err(429));
         assert_eq!(
             post(&format!("{base}/login"), None, serde_json::json!({})),
             Err(429)

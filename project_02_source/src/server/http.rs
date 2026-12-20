@@ -44,14 +44,23 @@
 //!
 //! Gioi han chong tu choi dich vu:
 //! - Moi ket noi chi mot yeu cau (`Connection: close`), xu ly tren luong rieng, toi da
-//!   `MAX_CONNECTIONS` ket noi cung luc. `Service` chi bi khoa sau khi doc xong than yeu cau
-//!   va duoc nha truoc khi gui tra loi, nen client cham khong chan duoc client khac.
+//!   `MAX_CONNECTIONS` ket noi cung luc (qua -> 503) va `MAX_CONNECTIONS_PER_IP` ket noi cung
+//!   luc tu mot dia chi IP (qua -> 429), nen mot may khong chiem het duoc cho cua may khac.
+//!   `Service` chi bi khoa sau khi doc xong than yeu cau va duoc nha truoc khi gui tra loi,
+//!   nen client cham khong chan duoc client khac.
+//! - Moi ket noi ton tai co gioi han: doc yeu cau toi da `REQUEST_DEADLINE` (moi lan doc cho
+//!   toi da `READ_IDLE_TIMEOUT`), gui tra loi toi da `RESPONSE_DEADLINE`, sau do doc bo phan
+//!   client con gui toi da `DRAIN_DEADLINE` roi dong. Client gui nho giot tung byte cung khong
+//!   giu duoc ket noi lau hon (review PR #22).
 //! - Header toi da 16 KiB; than toi da `MAX_BODY_BYTES`, kiem tra `Content-Length` truoc khi
 //!   doc; `Content-Length` lap lai hoac sai -> 400; co `Transfer-Encoding` -> 411.
-//! - Doc mot yeu cau toi da `REQUEST_DEADLINE`, moi lan doc cho toi da `READ_IDLE_TIMEOUT`.
-//! - `POST /register` va `POST /login`: moi dia chi IP toi da `AUTH_RATE_LIMIT` yeu cau moi
-//!   `AUTH_RATE_WINDOW_SECS` giay, qua -> 429. `/register` tra 409 khi ten da co nen van do
-//!   duoc ten nao da dang ky; gioi han nay chi lam viec do cham lai.
+//! - `POST /register` va `POST /login`: trong moi `AUTH_RATE_WINDOW_SECS` giay, moi dia chi IP
+//!   toi da `AUTH_RATE_LIMIT` lan dang ky hoac dang nhap that bai, va toi da `AUTH_ATTEMPT_LIMIT`
+//!   lan tinh ca dang nhap dung; qua -> 429. Client NV5 dang nhap lai truoc moi lenh can khoa,
+//!   nen dang nhap dung chi tinh vao tran rong hon. Argon2 chay trong luc khoa `Service` (de
+//!   moi luc chi mot lan Argon2 ton 19 MiB), nen tran nay gioi han mot dia chi chiem khoa.
+//!   `/register` tra 409 khi ten da co nen van do duoc ten nao da dang ky; gioi han nay chi
+//!   lam viec do cham lai.
 //! - Duong dan phai o dang chuan (khong co doan rong nhu `//` hay `/` cuoi, khong co `.` hay
 //!   `..`), sai -> 400. Ca dinh tuyen, quyet dinh luu tep va ghi log deu dung cung mot ket qua
 //!   phan tich. Log khong bao gio ghi duong dan goc: token chia se thay bang `<token>`.
@@ -59,7 +68,6 @@
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -77,12 +85,20 @@ use crate::{Error, Result, UnixSecs};
 pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 /// Chu ky don link het han.
 pub const PURGE_INTERVAL_SECS: u64 = 30;
-/// So yeu cau `/register` + `/login` toi da cua mot dia chi IP trong moi cua so.
+/// So lan dang ky + dang nhap that bai toi da cua mot dia chi IP trong moi cua so.
 pub const AUTH_RATE_LIMIT: u32 = 10;
+/// So lan dang ky + dang nhap toi da (ke ca dang nhap dung) cua mot dia chi IP trong moi cua
+/// so. Moi lan deu chay Argon2 trong luc khoa `Service`, nen dang nhap dung cung can tran.
+pub const AUTH_ATTEMPT_LIMIT: u32 = 60;
 /// Do dai cua so dem yeu cau dang ky/dang nhap.
 pub const AUTH_RATE_WINDOW_SECS: u64 = 60;
 /// So ket noi xu ly cung luc toi da; ket noi thu `MAX_CONNECTIONS + 1` nhan 503.
 pub const MAX_CONNECTIONS: usize = 256;
+/// So ket noi cung luc toi da tu mot dia chi IP; ket noi thu `MAX_CONNECTIONS_PER_IP + 1`
+/// nhan 429. Can it nhat `MAX_CONNECTIONS / MAX_CONNECTIONS_PER_IP` dia chi moi chiem het cho.
+pub const MAX_CONNECTIONS_PER_IP: usize = 16;
+/// Sau khi tra loi, doc bo phan client con dang gui toi da bay nhieu thoi gian.
+pub const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
 
 /// Do dai toi da ten tep (metadata, server nhin thay duoc).
 const MAX_NAME_LEN: usize = 255;
@@ -94,8 +110,13 @@ const MAX_HEADERS: usize = 32;
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Toan bo yeu cau (header + than) phai doc xong trong thoi gian nay.
 const REQUEST_DEADLINE: Duration = Duration::from_secs(60);
-/// Gui tra loi cho toi da bay nhieu.
+/// Mot lan gui cho toi da bay nhieu; client khong nhan lau hon -> dong ket noi.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Toan bo tra loi phai gui xong trong thoi gian nay (ghi chu lon nhat ~32 MiB JSON can
+/// duong truyen tu ~550 KB/s; server mac dinh chi nghe 127.0.0.1).
+const RESPONSE_DEADLINE: Duration = Duration::from_secs(60);
+/// Doc bo toi da bay nhieu byte sau khi tra loi.
+const DRAIN_MAX_BYTES: usize = 64 * 1024;
 /// So dia chi IP toi da bo dem gioi han ghi nho.
 const MAX_TRACKED_IPS: usize = 10_000;
 
@@ -113,7 +134,7 @@ pub fn serve_on(service: Service, listener: TcpListener) -> Result<()> {
     let shared = Arc::new(Shared {
         service: Mutex::new(service),
         limiter: Mutex::new(RateLimiter::default()),
-        active: AtomicUsize::new(0),
+        conns: Mutex::new(Connections::default()),
     });
 
     let purger = Arc::clone(&shared);
@@ -135,16 +156,22 @@ pub fn serve_on(service: Service, listener: TcpListener) -> Result<()> {
                 continue;
             }
         };
-        if shared.active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-            shared.active.fetch_sub(1, Ordering::SeqCst);
-            reject_busy(stream);
+        // Khong biet dia chi ben kia thi ket noi da hong: bo luon.
+        let Ok(peer) = stream.peer_addr().map(|a| a.ip()) else {
+            continue;
+        };
+        if let Err(full) = lock(&shared.conns).admit(peer) {
+            reject_busy(stream, full);
             continue;
         }
         // `guard` giam bo dem khi luong xong, hoac ngay khi khong tao duoc luong.
-        let guard = ActiveGuard(Arc::clone(&shared));
+        let guard = ConnGuard {
+            shared: Arc::clone(&shared),
+            peer,
+        };
         let spawned = thread::Builder::new().spawn(move || {
             let guard = guard;
-            handle_connection(&guard.0, stream);
+            handle_connection(&guard.shared, guard.peer, stream);
         });
         if let Err(e) = spawned {
             eprintln!("khong tao duoc luong xu ly: {e}");
@@ -157,14 +184,59 @@ pub fn serve_on(service: Service, listener: TcpListener) -> Result<()> {
 struct Shared {
     service: Mutex<Service>,
     limiter: Mutex<RateLimiter>,
-    active: AtomicUsize,
+    conns: Mutex<Connections>,
 }
 
-struct ActiveGuard(Arc<Shared>);
+/// Dem ket noi dang xu ly: tong so va theo tung dia chi IP.
+#[derive(Default)]
+struct Connections {
+    total: usize,
+    /// Chi giu IP dang co ket noi, nen bang khong lon qua `MAX_CONNECTIONS` dong.
+    per_ip: HashMap<IpAddr, usize>,
+}
 
-impl Drop for ActiveGuard {
+/// Ly do tu choi mot ket noi moi.
+enum Full {
+    /// Server da du `MAX_CONNECTIONS` ket noi.
+    Server,
+    /// Dia chi nay da du `MAX_CONNECTIONS_PER_IP` ket noi.
+    Peer,
+}
+
+impl Connections {
+    fn admit(&mut self, peer: IpAddr) -> std::result::Result<(), Full> {
+        let mine = self.per_ip.get(&peer).copied().unwrap_or(0);
+        if self.total >= MAX_CONNECTIONS {
+            return Err(Full::Server);
+        }
+        if mine >= MAX_CONNECTIONS_PER_IP {
+            return Err(Full::Peer);
+        }
+        self.total += 1;
+        self.per_ip.insert(peer, mine + 1);
+        Ok(())
+    }
+
+    fn release(&mut self, peer: IpAddr) {
+        self.total = self.total.saturating_sub(1);
+        if let Some(n) = self.per_ip.get_mut(&peer) {
+            *n -= 1;
+            if *n == 0 {
+                self.per_ip.remove(&peer);
+            }
+        }
+    }
+}
+
+/// Tra cho trong `Connections` khi ket noi xong.
+struct ConnGuard {
+    shared: Arc<Shared>,
+    peer: IpAddr,
+}
+
+impl Drop for ConnGuard {
     fn drop(&mut self) {
-        self.0.active.fetch_sub(1, Ordering::SeqCst);
+        lock(&self.shared.conns).release(self.peer);
     }
 }
 
@@ -196,11 +268,32 @@ fn purge(shared: &Shared, now: UnixSecs) {
     }
 }
 
-/// Dem yeu cau dang ky/dang nhap theo dia chi IP, cua so co dinh.
+/// Dem yeu cau dang ky/dang nhap theo dia chi IP, cua so co dinh. Moi yeu cau giu truoc mot
+/// luot "that bai" va mot luot "lan thu" truoc khi chay Argon2 (`allow`); dang nhap dung thi
+/// tra lai luot "that bai" (`refund`), van giu luot "lan thu".
 #[derive(Default)]
 struct RateLimiter {
-    /// IP -> (dau cua so, so yeu cau trong cua so).
-    hits: HashMap<IpAddr, (UnixSecs, u32)>,
+    hits: HashMap<IpAddr, Hits>,
+}
+
+/// So luot cua mot dia chi IP trong cua so hien tai.
+struct Hits {
+    /// Dau cua so.
+    start: UnixSecs,
+    /// Moi lan dang ky/dang nhap, toi da `AUTH_ATTEMPT_LIMIT`.
+    attempts: u32,
+    /// Lan dang ky va lan dang nhap that bai, toi da `AUTH_RATE_LIMIT`.
+    failures: u32,
+}
+
+impl Hits {
+    fn new(start: UnixSecs) -> Self {
+        Hits {
+            start,
+            attempts: 0,
+            failures: 0,
+        }
+    }
 }
 
 impl RateLimiter {
@@ -212,20 +305,28 @@ impl RateLimiter {
                 return false;
             }
         }
-        let entry = self.hits.entry(ip).or_insert((now, 0));
-        if now >= entry.0.saturating_add(AUTH_RATE_WINDOW_SECS) {
-            *entry = (now, 0);
+        let hits = self.hits.entry(ip).or_insert_with(|| Hits::new(now));
+        if now >= hits.start.saturating_add(AUTH_RATE_WINDOW_SECS) {
+            *hits = Hits::new(now);
         }
-        if entry.1 >= AUTH_RATE_LIMIT {
+        if hits.attempts >= AUTH_ATTEMPT_LIMIT || hits.failures >= AUTH_RATE_LIMIT {
             return false;
         }
-        entry.1 += 1;
+        hits.attempts += 1;
+        hits.failures += 1;
         true
+    }
+
+    /// Dang nhap dung: tra lai luot "that bai" da giu boi `allow`.
+    fn refund(&mut self, ip: IpAddr) {
+        if let Some(hits) = self.hits.get_mut(&ip) {
+            hits.failures = hits.failures.saturating_sub(1);
+        }
     }
 
     fn prune(&mut self, now: UnixSecs) {
         self.hits
-            .retain(|_, (start, _)| now < start.saturating_add(AUTH_RATE_WINDOW_SECS));
+            .retain(|_, h| now < h.start.saturating_add(AUTH_RATE_WINDOW_SECS));
     }
 }
 
@@ -265,10 +366,10 @@ struct HttpRequest {
     body: Vec<u8>,
 }
 
-fn handle_connection(shared: &Shared, mut stream: TcpStream) {
+fn handle_connection(shared: &Shared, peer: IpAddr, mut stream: TcpStream) {
+    // Cho lan gui `100 Continue`; tra loi chinh dat lai thoi gian cho trong `send_all`.
     let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
     let _ = stream.set_nodelay(true);
-    let peer = stream.peer_addr().ok().map(|a| a.ip());
 
     let (label, result) = match read_request(&mut stream) {
         Ok(req) => {
@@ -292,37 +393,42 @@ fn handle_connection(shared: &Shared, mut stream: TcpStream) {
 
 /// Dinh tuyen va goi `Service`. Khoa `Service` chi trong ham nay: sau khi da doc xong than
 /// yeu cau, truoc khi gui tra loi.
-fn dispatch(shared: &Shared, peer: Option<IpAddr>, req: &HttpRequest, segs: &[&str]) -> HttpResult {
+fn dispatch(shared: &Shared, peer: IpAddr, req: &HttpRequest, segs: &[&str]) -> HttpResult {
     let now = now_secs();
     let method = req.method.as_str();
 
-    if method == "POST" && matches!(segs, ["register"] | ["login"]) {
-        if let Some(ip) = peer {
-            if !lock(&shared.limiter).allow(ip, now) {
-                return Err(HttpError(
-                    429,
-                    "thu qua nhieu lan, hay doi mot phut roi thu lai".into(),
-                ));
-            }
+    let is_login = method == "POST" && matches!(segs, ["login"]);
+    let is_register = method == "POST" && matches!(segs, ["register"]);
+    if (is_login || is_register) && !lock(&shared.limiter).allow(peer, now) {
+        return Err(HttpError(
+            429,
+            "thu qua nhieu lan, hay doi mot phut roi thu lai".into(),
+        ));
+    }
+
+    let result = {
+        let mut service = lock(&shared.service);
+        let result = route(&mut service, req, segs, now);
+
+        // Luu xuong tep sau moi yeu cau co the da sua du lieu; mo link (`/s/...`) tang so luot
+        // xem. Dung cung `segs` voi dinh tuyen nen khong co duong dan nao lot qua.
+        let mutating = method != "GET" || segs.first() == Some(&"s");
+        match result {
+            Ok(ok) if mutating => match service.store.save_or_rollback() {
+                Ok(()) => Ok(ok),
+                Err(e) => {
+                    eprintln!("loi luu du lieu (da hoan tac thay doi): {e}");
+                    Err(HttpError(500, "server khong luu duoc du lieu".into()))
+                }
+            },
+            other => other,
         }
-    }
+    };
 
-    let mut service = lock(&shared.service);
-    let result = route(&mut service, req, segs, now);
-
-    // Luu xuong tep sau moi yeu cau co the da sua du lieu; mo link (`/s/...`) tang so luot xem.
-    // Dung cung `segs` voi dinh tuyen nen khong co duong dan nao lot qua.
-    let mutating = method != "GET" || segs.first() == Some(&"s");
-    match result {
-        Ok(ok) if mutating => match service.store.save_or_rollback() {
-            Ok(()) => Ok(ok),
-            Err(e) => {
-                eprintln!("loi luu du lieu (da hoan tac thay doi): {e}");
-                Err(HttpError(500, "server khong luu duoc du lieu".into()))
-            }
-        },
-        other => other,
+    if is_login && result.is_ok() {
+        lock(&shared.limiter).refund(peer);
     }
+    result
 }
 
 /// Tach duong dan thanh cac doan. Tra ve `None` neu khong o dang chuan: khong bat dau bang `/`,
@@ -551,10 +657,7 @@ fn read_some(
 ) -> std::result::Result<usize, HttpError> {
     let timeout = || HttpError(408, "doc yeu cau qua lau".into());
     loop {
-        let left = deadline
-            .checked_duration_since(Instant::now())
-            .filter(|d| !d.is_zero())
-            .ok_or_else(timeout)?;
+        let left = remaining(deadline).ok_or_else(timeout)?;
         stream
             .set_read_timeout(Some(left.min(READ_IDLE_TIMEOUT)))
             .map_err(|_| bad("loi ket noi"))?;
@@ -612,29 +715,70 @@ fn response_bytes(status: u16, body: &Value) -> Vec<u8> {
 }
 
 fn respond(stream: &mut TcpStream, status: u16, body: &Value) {
-    let _ = stream.write_all(&response_bytes(status, body));
-    let _ = stream.flush();
+    let deadline = Instant::now() + RESPONSE_DEADLINE;
+    if send_all(stream, &response_bytes(status, body), deadline).is_err() {
+        // Client khong nhan tra loi kip: dong luon.
+        return;
+    }
     let _ = stream.shutdown(Shutdown::Write);
-    // Doc bo phan client con dang gui (toi da 64 KiB, 1 giay): dong ket noi khi con du lieu chua
-    // doc lam he dieu hanh gui RST, client co the mat luon tra loi (vi du 413).
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    // Doc bo phan client con dang gui: dong ket noi khi con du lieu chua doc lam he dieu hanh
+    // gui RST, client co the mat luon tra loi (vi du 413). Gioi han ca so byte lan tong thoi
+    // gian, de client gui nho giot tung byte khong giu duoc ket noi (review PR #22).
+    let end = Instant::now() + DRAIN_DEADLINE;
     let mut sink = [0u8; 4096];
     let mut drained = 0;
-    while drained < 64 * 1024 {
+    while drained < DRAIN_MAX_BYTES {
+        let Some(left) = remaining(end) else { break };
+        if stream.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
         match stream.read(&mut sink) {
-            Ok(0) | Err(_) => break,
+            Ok(0) => break,
             Ok(n) => drained += n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(_) => break,
         }
     }
 }
 
-/// Qua tai: tra 503 ngay tren luong nhan ket noi, khong cho client.
-fn reject_busy(stream: TcpStream) {
-    if stream.set_nonblocking(true).is_ok() {
-        let body = json!({ "error": "server dang qua tai, thu lai sau" });
-        let _ = (&stream).write_all(&response_bytes(503, &body));
+/// Thoi gian con lai den `deadline`; `None` neu da het.
+fn remaining(deadline: Instant) -> Option<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+}
+
+/// Gui het `data`: moi lan gui cho toi da `WRITE_TIMEOUT`, ca lan khong qua `deadline`.
+/// Client doc cham tung chut mot cung khong giu duoc ket noi qua `deadline`.
+fn send_all(stream: &mut TcpStream, mut data: &[u8], deadline: Instant) -> std::io::Result<()> {
+    while !data.is_empty() {
+        let left = remaining(deadline).ok_or(ErrorKind::TimedOut)?;
+        stream.set_write_timeout(Some(left.min(WRITE_TIMEOUT)))?;
+        match stream.write(data) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => data = &data[n..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
     }
-    eprintln!("<qua tai> -> 503");
+    Ok(())
+}
+
+/// Tu choi ngay tren luong nhan ket noi, khong cho client: 503 khi server da du ket noi,
+/// 429 khi dia chi nay da mo du `MAX_CONNECTIONS_PER_IP` ket noi.
+fn reject_busy(stream: TcpStream, full: Full) {
+    let (status, msg, label) = match full {
+        Full::Server => (503, "server dang qua tai, thu lai sau", "<qua tai>"),
+        Full::Peer => (
+            429,
+            "qua nhieu ket noi cung luc tu dia chi nay",
+            "<qua nhieu ket noi tu mot IP>",
+        ),
+    };
+    if stream.set_nonblocking(true).is_ok() {
+        let _ = (&stream).write_all(&response_bytes(status, &json!({ "error": msg })));
+    }
+    eprintln!("{label} -> {status}");
 }
 
 // ----- Xu ly tung duong dan -----
@@ -787,4 +931,33 @@ fn list_shares(service: &Service, user: &str) -> HttpResult {
         })
         .collect();
     Ok((200, json!({ "shares": shares })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Kiem tra truc tiep bo dem (khong qua HTTP, khong ton Argon2); test HTTP o
+    /// `project_02_test/auth_test.rs`.
+    #[test]
+    fn rate_limiter_counts_failures_and_caps_all_attempts() {
+        let ip = IpAddr::from([127, 0, 0, 1]);
+        let mut rl = RateLimiter::default();
+        // Dang nhap dung (`allow` roi `refund`) khong tinh vao gioi han that bai...
+        for _ in 0..AUTH_ATTEMPT_LIMIT {
+            assert!(rl.allow(ip, 0));
+            rl.refund(ip);
+        }
+        // ...nhung van co tran tong so lan.
+        assert!(!rl.allow(ip, 0));
+        // Sang cua so moi thi het chan.
+        let next = AUTH_RATE_WINDOW_SECS;
+        for _ in 0..AUTH_RATE_LIMIT {
+            assert!(rl.allow(ip, next));
+        }
+        // Du `AUTH_RATE_LIMIT` lan that bai: chan ca lan thu tiep theo.
+        assert!(!rl.allow(ip, next));
+        // Dia chi khac khong bi anh huong.
+        assert!(rl.allow(IpAddr::from([127, 0, 0, 2]), next));
+    }
 }

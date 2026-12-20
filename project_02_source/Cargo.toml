@@ -47,3 +47,12 @@ sha2 = "0.11.3"
 ureq = "3.6.0"
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 zeroize = "1.9.2"
+
+# Argon2id (m=19 MiB) o ban debug khong toi uu mat ~1 giay moi lan, lam `cargo run`, `cargo test`
+# va demo cham. Chi bat toi uu cho Argon2 va BLAKE2b (ham bam ben trong Argon2); ket qua tinh
+# khong doi, cac crate khac van build debug nhu cu.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
