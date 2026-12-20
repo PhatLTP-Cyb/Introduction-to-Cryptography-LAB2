@@ -42,17 +42,24 @@ Khác với Lab 01: có thêm **server** chạy thật (HTTP), nên có thêm nh
 
 | Mã | Nhiệm vụ | Phụ trách (?) | Kiểm tra chéo | Phụ thuộc | Hạn (tạm) | Sản phẩm đầu ra | Yêu cầu đạt được |
 |---|---|---|---|---|---|---|---|
-| NV1 | Mã hóa lõi ở client | chờ bỏ phiếu | chờ bỏ phiếu | Không | 18/12 | `src/crypto/*.rs` | - Cài đủ 7 hàm ở mục 4.1<br>- AES-256-GCM, nonce ngẫu nhiên mới mỗi lần, mỗi ghi chú một khóa riêng<br>- Dẫn xuất `login_secret` và `master_key` độc lập từ mật khẩu<br>- Sai khóa, sai AAD, sửa một byte bất kỳ đều bị phát hiện<br>- `cargo test --test crypto_test` báo hết `ok`, không còn `CHUA CAI` |
+| NV1 | Mã hóa lõi ở client | Trần Hoàng Nhi | Võ Văn Cường | Không | 18/12 | `src/crypto/*.rs` | - Cài đủ 7 hàm ở mục 4.1<br>- AES-256-GCM, nonce ngẫu nhiên mới mỗi lần, mỗi ghi chú một khóa riêng<br>- Dẫn xuất `login_secret` và `master_key` độc lập từ mật khẩu<br>- Sai khóa, sai AAD, sửa một byte bất kỳ đều bị phát hiện<br>- `cargo test --test crypto_test` báo hết `ok`, không còn `CHUA CAI` |
 | NV2 | Xác thực và server | Võ Văn Cường | Lê Tấn Phát | NV1 (kdf) | 23/12 | `src/auth/*.rs`, `src/server/*.rs`<br>`src/bin/server.rs` | - Cài đủ 18 hàm ở mục 4.2<br>- Mật khẩu lưu bằng Argon2id + salt riêng + pepper; server không bao giờ nhận mật khẩu gốc<br>- JWT sống ngắn, từ chối token sửa, hết hạn, `alg: none`<br>- Sai tên và sai mật khẩu báo cùng một lỗi<br>- Pepper và khóa JWT đọc từ biến môi trường, không nằm trong mã nguồn<br>- `cargo test --test auth_test` đạt hết |
-| NV3 | Link tạm thời | chờ bỏ phiếu | chờ bỏ phiếu | NV1 | 21/12 | `src/share/mod.rs`<br>API chia sẻ trong `server/http.rs` (nối với NV2) | - Cài đủ 4 hàm ở mục 4.3<br>- Khóa ghi chú nằm sau dấu `#` của URL, không bao giờ gửi lên server<br>- Server thực thi hạn dùng, số lượt, thu hồi; xóa dữ liệu hết hạn tự động<br>- `cargo test --test share_test` đạt hết |
-| NV4 | Mã hóa đầu-cuối | chờ bỏ phiếu | chờ bỏ phiếu | NV1 | 23/12 | `src/e2e/mod.rs`<br>API khóa/phong bì trong `server/http.rs` | - Cài đủ 3 hàm ở mục 4.4<br>- X25519 + HKDF, khóa phiên khác nhau cho mỗi lần chia sẻ<br>- Từ chối khóa công khai bậc thấp<br>- Khóa tạm và khóa phiên bị xóa khỏi bộ nhớ sau khi dùng<br>- Có dấu vân tay khóa để chống man-in-the-middle<br>- `cargo test --test e2e_test` đạt hết |
-| NV5 | Client dòng lệnh và ghép hệ thống | Lê Tấn Phát (thành viên A) | chờ bỏ phiếu | NV1–NV4 | 25/12 | `src/client/mod.rs`<br>`src/bin/client.rs` | - Đủ các lệnh ở mục 4.5: đăng ký, đăng nhập, tải lên, liệt kê, tải về, chia sẻ, mở link, hủy chia sẻ, xóa, gửi E2E, hộp thư<br>- Mã hóa xảy ra trước khi dữ liệu rời máy: kiểm tra bằng cách xem tệp server lưu<br>- `master_key` không ghi ra đĩa<br>- Kịch bản chạy thử từ đầu đến cuối (README, mục "Chạy thử") chạy được |
-| NV6 | Kiểm thử, đóng gói | chờ bỏ phiếu | chờ bỏ phiếu | NV1–NV5 | 27/12 | `project_02_test/`<br>`<MSSV…>.zip` | - `NOTES_STRICT=1 cargo test` báo hết `ok`, không còn `CHUA CAI`<br>- Có thêm test tích hợp client–server (chạy server thật trên cổng ngẫu nhiên)<br>- `cargo build` không cảnh báo<br>- Dịch được từ tệp zip trên máy khác<br>- Tên và cấu trúc zip đúng đề, không kèm `target/` |
-| NV7 | Báo cáo PDF | Lê Tấn Phát (thành viên A): ghép và biên tập; các thành viên khác viết mục của mình | chờ bỏ phiếu | NV1–NV6 | 28/12 | PDF trong `project_02_report/` | - Đủ 6 mục của đề 2.2<br>- Có sơ đồ kiến trúc và sơ đồ luồng; **không chèn mã nguồn**<br>- Ghi tên và phiên bản mọi thư viện, công cụ<br>- Mọi số đo lấy từ lần chạy thật<br>- Có bảng mức độ đóng góp |
+| NV3 | Link tạm thời | Tô Tuệ Nghi | Trần Hoàng Nhi | NV1 | 21/12 | `src/share/mod.rs`<br>API chia sẻ trong `server/http.rs` (nối với NV2) | - Cài đủ 4 hàm ở mục 4.3<br>- Khóa ghi chú nằm sau dấu `#` của URL, không bao giờ gửi lên server<br>- Server thực thi hạn dùng, số lượt, thu hồi; xóa dữ liệu hết hạn tự động<br>- `cargo test --test share_test` đạt hết |
+| NV4 | Mã hóa đầu-cuối | Trần Hoàng Nhi (đề xuất) | Tô Tuệ Nghi | NV1 | 23/12 | `src/e2e/mod.rs`<br>API khóa/phong bì trong `server/http.rs` | - Cài đủ 3 hàm ở mục 4.4<br>- X25519 + HKDF, khóa phiên khác nhau cho mỗi lần chia sẻ<br>- Từ chối khóa công khai bậc thấp<br>- Khóa tạm và khóa phiên bị xóa khỏi bộ nhớ sau khi dùng<br>- Có dấu vân tay khóa để chống man-in-the-middle<br>- `cargo test --test e2e_test` đạt hết |
+| NV5 | Client dòng lệnh và ghép hệ thống | Lê Tấn Phát (thành viên A) | Võ Văn Cường | NV1–NV4 | 25/12 | `src/client/mod.rs`<br>`src/bin/client.rs` | - Đủ các lệnh ở mục 4.5: đăng ký, đăng nhập, tải lên, liệt kê, tải về, chia sẻ, mở link, hủy chia sẻ, xóa, gửi E2E, hộp thư<br>- Mã hóa xảy ra trước khi dữ liệu rời máy: kiểm tra bằng cách xem tệp server lưu<br>- `master_key` không ghi ra đĩa<br>- Kịch bản chạy thử từ đầu đến cuối (README, mục "Chạy thử") chạy được |
+| NV6 | Kiểm thử, đóng gói | Tô Tuệ Nghi (đề xuất) | Lê Tấn Phát | NV1–NV5 | 27/12 | `project_02_test/`<br>`<MSSV…>.zip` | - `NOTES_STRICT=1 cargo test` báo hết `ok`, không còn `CHUA CAI`<br>- Có thêm test tích hợp client–server (chạy server thật trên cổng ngẫu nhiên)<br>- `cargo build` không cảnh báo<br>- Dịch được từ tệp zip trên máy khác<br>- Tên và cấu trúc zip đúng đề, không kèm `target/` |
+| NV7 | Báo cáo PDF | Lê Tấn Phát (thành viên A): ghép và biên tập; các thành viên khác viết mục của mình | Tô Tuệ Nghi | NV1–NV6 | 28/12 | PDF trong `project_02_report/` | - Đủ 6 mục của đề 2.2<br>- Có sơ đồ kiến trúc và sơ đồ luồng; **không chèn mã nguồn**<br>- Ghi tên và phiên bản mọi thư viện, công cụ<br>- Mọi số đo lấy từ lần chạy thật<br>- Có bảng mức độ đóng góp |
 
 ### Phân công theo người
 
-**Mới phân công nhóm trưởng (Lê Tấn Phát, thành viên A: NV5, ghép và biên tập báo cáo, báo cáo mục 2).** Phần còn lại chờ bỏ phiếu; bản phân công cũ đã xóa. Nhóm bỏ phiếu chia thành 4 phần việc (thành viên A, B, C, D) có khối lượng gần bằng nhau (đề xuất gửi qua chat), rồi điền kết quả vào cột "Phụ trách" và "Kiểm tra chéo" ở bảng trên và cột "Người viết" ở mục 6.
+| Thành viên | Làm | Kiểm tra chéo | Mục báo cáo |
+|---|---|---|---|
+| Lê Tấn Phát | NV5; NV7 (ghép và biên tập) | NV2, NV6 | 2 |
+| Trần Hoàng Nhi | NV1; NV4 (đề xuất) | NV3 | 3 (đề xuất) |
+| Võ Văn Cường | NV2 | NV1, NV5 | 1, 4 (đề xuất) |
+| Tô Tuệ Nghi | NV3; NV6 (đề xuất) | NV4, NV7 | 5, 6 (đề xuất) |
+
+NV1, NV2, NV3, NV5 và NV7 đã phân công. Chỗ ghi "(đề xuất)" và cột kiểm tra chéo chờ cả nhóm xác nhận.
 
 ## 4. Khung mã và danh sách hàm cần làm
 
@@ -198,12 +205,12 @@ Sáu mục theo đề 2.2, mỗi mục một tệp trong `report-latex/sections/
 | Mục theo đề 2.2 | Tệp | Người viết (?) |
 |---|---|---|
 | (Bìa, thông tin nhóm, bảng đóng góp) | `00-bia-nhom.tex` | Toàn nhóm |
-| 1. Tổng quan ứng dụng | `01-tong-quan.tex` | chờ bỏ phiếu |
+| 1. Tổng quan ứng dụng | `01-tong-quan.tex` | Võ Văn Cường (đề xuất) |
 | 2. Thiết kế và kiến trúc | `02-thiet-ke-kien-truc.tex` | Lê Tấn Phát (thành viên A) |
-| 3. Chi tiết cài đặt | `03-chi-tiet-cai-dat.tex` | chờ bỏ phiếu |
-| 4. Thách thức và giải pháp | `04-thach-thuc-giai-phap.tex` | chờ bỏ phiếu |
-| 5. Kiểm thử | `05-kiem-thu.tex` | chờ bỏ phiếu |
-| 6. Cải tiến tương lai | `06-cai-tien-tuong-lai.tex` | chờ bỏ phiếu |
+| 3. Chi tiết cài đặt | `03-chi-tiet-cai-dat.tex` | Trần Hoàng Nhi (đề xuất) |
+| 4. Thách thức và giải pháp | `04-thach-thuc-giai-phap.tex` | Võ Văn Cường (đề xuất) |
+| 5. Kiểm thử | `05-kiem-thu.tex` | Tô Tuệ Nghi (đề xuất) |
+| 6. Cải tiến tương lai | `06-cai-tien-tuong-lai.tex` | Tô Tuệ Nghi (đề xuất) |
 
 Báo cáo không chèn mã nguồn: dùng bảng, sơ đồ TikZ và lời văn. Các tệp mục đã có sẵn khung tiêu đề, danh sách ý cần viết và sơ đồ mẫu.
 
