@@ -157,22 +157,46 @@ fn rfc7748_section_6_1_test_vector_matches_x25519_dalek() {
     assert!(shared_ab.was_contributory());
 }
 
+fn low_order_public_keys() -> Vec<e2e::PublicKey> {
+    // Danh sach 7 diem bac thap goc tren Curve25519 (little-endian 32 byte):
+    // u = 0, 1, p-1, p, p+1 (voi p = 2^255 - 19) va 2 diem bac 8;
+    // moi gia tri kem bien the bat bit 255 (byte cuoi |= 0x80) -> tong 14 diem.
+    let zero = [0u8; 32];
+    let mut one = [0u8; 32];
+    one[0] = 1;
+
+    let mut p_minus_1 = [0xffu8; 32];
+    p_minus_1[0] = 0xec;
+    p_minus_1[31] = 0x7f;
+
+    let mut p_val = p_minus_1;
+    p_val[0] = 0xed;
+
+    let mut p_plus_1 = p_minus_1;
+    p_plus_1[0] = 0xee;
+
+    let order_8_a = from_hex_32("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800");
+    let order_8_b = from_hex_32("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157");
+
+    let base_points = [zero, one, p_minus_1, p_val, p_plus_1, order_8_a, order_8_b];
+    let mut all = Vec::with_capacity(base_points.len() * 2);
+    for pt in base_points {
+        all.push(pt);
+        let mut with_high_bit = pt;
+        with_high_bit[31] |= 0x80;
+        all.push(with_high_bit);
+    }
+    all
+}
+
 #[test]
 fn low_order_points_all_zero_and_order_8_are_rejected() {
     let (sk, _) = e2e::generate_keypair().unwrap();
     let ctx = e2e::make_context("note-low", "alice", "bob");
 
-    // Diem bac thap tren Curve25519: u=0 (bac 2), u=1 (bac 4), e0eb7a..b800 (bac 8).
-    // Danh sach lay tu cr.yp.to/ecdh.html va curve25519-dalek 5.1.0
-    // src/constants.rs:100,103,106 (luu y: chu thich dong 99,102 cua crate ghi lech bac 4/bac 1;
-    // trang cr.yp.to/ecdh.html chi ghi nhan "order 8" cho hai diem bac 8).
-    let low_order_zero = [0u8; 32];
-    let low_order_one =
-        from_hex_32("0100000000000000000000000000000000000000000000000000000000000000");
-    let low_order_eight =
-        from_hex_32("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800");
-
-    for bad_pk in [low_order_zero, low_order_one, low_order_eight] {
+    let low_order = low_order_public_keys();
+    assert_eq!(low_order.len(), 14);
+    for bad_pk in low_order {
         let err = e2e::derive_session_key(&sk, &bad_pk, &ctx).unwrap_err();
         assert!(matches!(err, Error::Crypto(_)));
     }
@@ -268,5 +292,170 @@ fn error_messages_do_not_leak_secret_or_key_material() {
         assert!(!rendered.contains(&secret_hex));
         assert!(!rendered.contains(&secret_dbg));
         assert!(!rendered.contains("e0eb7a7c"));
+    }
+}
+
+#[test]
+fn derive_session_key_auth_matches_independent_golden_vector() {
+    // Vector tham chieu do Chi huy tinh doc lap bang Python cryptography 50.0.2 + HKDF viet tay.
+    let eph_secret = from_hex_32(RFC7748_ALICE_SK_HEX);
+    let recipient_secret = from_hex_32(RFC7748_BOB_SK_HEX);
+    let sender_static_secret: [u8; 32] = core::array::from_fn(|i| (0x20 + i) as u8);
+
+    let eph_pub = from_hex_32(RFC7748_ALICE_PK_HEX);
+    let sender_static_pub =
+        from_hex_32("358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254");
+    let recipient_pub = from_hex_32(RFC7748_BOB_PK_HEX);
+
+    // Xac nhan khoa cong khai A khop khoa tinh sender_static_secret.
+    assert_eq!(
+        X25519PublicKey::from(&StaticSecret::from(sender_static_secret)).to_bytes(),
+        sender_static_pub
+    );
+
+    let ctx = e2e::make_context("note-kat-e2e", "alice", "bob");
+    assert_eq!(
+        to_hex(&ctx),
+        "0000000c6e6f74652d6b61742d65326500000005616c69636500000003626f62"
+    );
+
+    let expected = from_hex_32("f71fc442a6087b5f9611006d4d3589ace1e704d8a0a92c8b7fd397b78e32220c");
+
+    let k_send =
+        e2e::derive_session_key_auth_send(&eph_secret, &sender_static_secret, &recipient_pub, &ctx)
+            .unwrap();
+    let k_recv =
+        e2e::derive_session_key_auth_recv(&recipient_secret, &eph_pub, &sender_static_pub, &ctx)
+            .unwrap();
+    assert_eq!(k_send, expected);
+    assert_eq!(k_recv, expected);
+}
+
+#[test]
+fn derive_session_key_auth_is_symmetric_for_random_keypairs() {
+    let (eph_sk, eph_pk) = e2e::generate_keypair().unwrap();
+    let (sender_sk, sender_pk) = e2e::generate_keypair().unwrap();
+    let (recipient_sk, recipient_pk) = e2e::generate_keypair().unwrap();
+    let ctx = e2e::make_context("note-auth-sym", "alice", "bob");
+
+    let k_send =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &recipient_pk, &ctx).unwrap();
+    let k_recv =
+        e2e::derive_session_key_auth_recv(&recipient_sk, &eph_pk, &sender_pk, &ctx).unwrap();
+    assert_eq!(k_send, k_recv);
+    assert_ne!(k_send, [0u8; 32]);
+}
+
+#[test]
+fn derive_session_key_auth_changes_when_any_key_or_context_changes() {
+    let (eph_sk, eph_pk) = e2e::generate_keypair().unwrap();
+    let (eph_sk_2, eph_pk_2) = e2e::generate_keypair().unwrap();
+    let (sender_sk, sender_pk) = e2e::generate_keypair().unwrap();
+    let (sender_sk_2, sender_pk_2) = e2e::generate_keypair().unwrap();
+    let (recipient_sk, recipient_pk) = e2e::generate_keypair().unwrap();
+    let (_, recipient_pk_2) = e2e::generate_keypair().unwrap();
+
+    let ctx = e2e::make_context("note-auth-1", "alice", "bob");
+    let ctx_2 = e2e::make_context("note-auth-2", "alice", "bob");
+
+    let k_base =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &recipient_pk, &ctx).unwrap();
+
+    let k_diff_e =
+        e2e::derive_session_key_auth_send(&eph_sk_2, &sender_sk, &recipient_pk, &ctx).unwrap();
+    let k_diff_a =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk_2, &recipient_pk, &ctx).unwrap();
+    let k_diff_b =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &recipient_pk_2, &ctx).unwrap();
+    let k_diff_ctx =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &recipient_pk, &ctx_2).unwrap();
+
+    assert_ne!(k_base, k_diff_e);
+    assert_ne!(k_base, k_diff_a);
+    assert_ne!(k_base, k_diff_b);
+    assert_ne!(k_base, k_diff_ctx);
+
+    // Kiem chieu nhan khi doi rieng E hoac A.
+    let k_recv_diff_e =
+        e2e::derive_session_key_auth_recv(&recipient_sk, &eph_pk_2, &sender_pk, &ctx).unwrap();
+    let k_recv_diff_a =
+        e2e::derive_session_key_auth_recv(&recipient_sk, &eph_pk, &sender_pk_2, &ctx).unwrap();
+    assert_ne!(k_base, k_recv_diff_e);
+    assert_ne!(k_base, k_recv_diff_a);
+}
+
+#[test]
+fn derive_session_key_auth_differs_from_unauthenticated_session_key() {
+    let (eph_sk, _) = e2e::generate_keypair().unwrap();
+    let (sender_sk, _) = e2e::generate_keypair().unwrap();
+    let (_, recipient_pk) = e2e::generate_keypair().unwrap();
+    let ctx = e2e::make_context("note-domain-sep", "alice", "bob");
+
+    let k_unauth = e2e::derive_session_key(&eph_sk, &recipient_pk, &ctx).unwrap();
+    let k_auth =
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &recipient_pk, &ctx).unwrap();
+    let k_auth_same_secret =
+        e2e::derive_session_key_auth_send(&eph_sk, &eph_sk, &recipient_pk, &ctx).unwrap();
+
+    assert_ne!(k_auth, k_unauth);
+    assert_ne!(k_auth_same_secret, k_unauth);
+}
+
+#[test]
+fn derive_session_key_auth_rejects_low_order_points_in_every_position() {
+    let (eph_sk, eph_pk) = e2e::generate_keypair().unwrap();
+    let (sender_sk, sender_pk) = e2e::generate_keypair().unwrap();
+    let (recipient_sk, _) = e2e::generate_keypair().unwrap();
+    let ctx = e2e::make_context("note-auth-low", "alice", "bob");
+
+    let low_order = low_order_public_keys();
+    assert_eq!(low_order.len(), 14);
+
+    for bad_pk in low_order {
+        let err_send_b =
+            e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &bad_pk, &ctx).unwrap_err();
+        assert!(matches!(err_send_b, Error::Crypto(_)));
+
+        let err_recv_e =
+            e2e::derive_session_key_auth_recv(&recipient_sk, &bad_pk, &sender_pk, &ctx)
+                .unwrap_err();
+        assert!(matches!(err_recv_e, Error::Crypto(_)));
+
+        let err_recv_a =
+            e2e::derive_session_key_auth_recv(&recipient_sk, &eph_pk, &bad_pk, &ctx).unwrap_err();
+        assert!(matches!(err_recv_a, Error::Crypto(_)));
+    }
+}
+
+#[test]
+fn derive_session_key_auth_errors_do_not_leak_key_material() {
+    let eph_sk = from_hex_32(RFC7748_ALICE_SK_HEX);
+    let eph_pk = from_hex_32(RFC7748_ALICE_PK_HEX);
+    let sender_sk: [u8; 32] = core::array::from_fn(|i| (0x20 + i) as u8);
+    let sender_pk = from_hex_32("358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254");
+    let recipient_sk = from_hex_32(RFC7748_BOB_SK_HEX);
+    let bad_pk = from_hex_32("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157");
+    let ctx = e2e::make_context("note-auth-leak", "alice", "bob");
+
+    let errors = [
+        e2e::derive_session_key_auth_send(&eph_sk, &sender_sk, &bad_pk, &ctx).unwrap_err(),
+        e2e::derive_session_key_auth_recv(&recipient_sk, &bad_pk, &sender_pk, &ctx).unwrap_err(),
+        e2e::derive_session_key_auth_recv(&recipient_sk, &eph_pk, &bad_pk, &ctx).unwrap_err(),
+    ];
+
+    let forbidden: Vec<String> = [eph_sk, sender_sk, recipient_sk, eph_pk, sender_pk, bad_pk]
+        .iter()
+        .flat_map(|k| [to_hex(k), format!("{k:?}")])
+        .collect();
+
+    for err in &errors {
+        let display = format!("{err}");
+        let debug = format!("{err:?}");
+        for rendered in [&display, &debug] {
+            for secret_repr in &forbidden {
+                assert!(!rendered.contains(secret_repr));
+            }
+            assert!(!rendered.contains("5f9c95bc"));
+        }
     }
 }
