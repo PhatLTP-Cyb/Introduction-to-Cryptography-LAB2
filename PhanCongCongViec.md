@@ -246,15 +246,15 @@ Kênh liên lạc: (?)
 
 ## 9. Theo dõi tiến độ
 
-Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào được cài**. Khung dịch được không cảnh báo (`cargo build`), `cargo test` chạy 32 test và đều báo `CHUA CAI`, `NOTES_STRICT=1` làm test đỏ như thiết kế. Phiên bản dùng: Rust 1.96.0, ngày 15/12/2026.
+Cập nhật ngày 20/12/2026. Phiên bản dùng: Rust 1.96.0.
 
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
-| NV1 | Chưa bắt đầu | | |
-| NV2 | Chưa bắt đầu | | |
-| NV3 | Chưa bắt đầu | | |
-| NV4 | Chưa bắt đầu | | |
-| NV5 | Chưa bắt đầu | | |
+| NV1 | Xong | 20/12 | PR #18 đã vào `main`, Cường kiểm chéo |
+| NV2 | Chờ sửa sau review | | PR #22; đang xung đột với `main` |
+| NV3 | Chờ kiểm chéo | | PR #23 (phần 1: hàm thuần); route HTTP làm sau #22 |
+| NV4 | Đang làm | | PR #19 (hàm thuần) đã vào `main`; còn `/keys`, `/envelopes` |
+| NV5 | Đang làm | | Xong đăng ký, đăng nhập, tải lên, liệt kê, tải về, xóa; chia sẻ chờ NV3; `send`, `inbox` chờ NV4 |
 | NV6 | Chưa bắt đầu | | |
 | NV7 | Khung LaTeX đã dựng (lấy từ Lab 01), chưa viết nội dung | | **Chưa dịch ra PDF được lần nào**: MiKTeX trên máy dựng khung thiếu `extsizes`, `geometry`, `babel-vietnamese` và không tải được gói (không kết nối `api2.miktex.org`). Mới kiểm tra tĩnh: ngoặc cân bằng, `\input`, `\cite`, `\ref` đều khớp. Người đầu tiên dịch (người có máy đã chạy được Lab 01) cần dịch thử và sửa lỗi nếu có, hoặc dùng Overleaf |
 
