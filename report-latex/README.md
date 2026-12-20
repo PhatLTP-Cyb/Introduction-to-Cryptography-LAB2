@@ -11,12 +11,12 @@ Theo `PhanCongCongViec.md` (mục 6) và đề mục 2.2. Bản nháp, chưa ch�
 | Tệp phần nội dung | Mục theo đề 2.2 | Người phụ trách (?) | Ghi chú |
 |---|---|---|---|
 | `sections/00-bia-nhom.tex` | Bìa, thông tin nhóm, bảng đóng góp | Toàn nhóm | Bắt buộc bảng % đóng góp |
-| `sections/01-tong-quan.tex` | 1. Tổng quan ứng dụng | chờ bỏ phiếu | Cách chạy từ mã nguồn, chức năng, tính năng nâng cao |
+| `sections/01-tong-quan.tex` | 1. Tổng quan ứng dụng | Võ Văn Cường (đề xuất) | Cách chạy từ mã nguồn, chức năng, tính năng nâng cao |
 | `sections/02-thiet-ke-kien-truc.tex` | 2. Thiết kế và kiến trúc | Lê Tấn Phát | Sơ đồ kiến trúc, sơ đồ luồng, tên và phiên bản thư viện |
-| `sections/03-chi-tiet-cai-dat.tex` | 3. Chi tiết cài đặt | chờ bỏ phiếu | Lý do chọn, tối ưu (nếu có) kèm số đo thật |
-| `sections/04-thach-thuc-giai-phap.tex` | 4. Thách thức và giải pháp | chờ bỏ phiếu | Ghi dần trong lúc làm |
-| `sections/05-kiem-thu.tex` | 5. Kiểm thử | chờ bỏ phiếu | Bốn nhóm theo đề 2.1; số liệu từ lần chạy thật |
-| `sections/06-cai-tien-tuong-lai.tex` | 6. Cải tiến tương lai | chờ bỏ phiếu | |
+| `sections/03-chi-tiet-cai-dat.tex` | 3. Chi tiết cài đặt | Trần Hoàng Nhi (đề xuất) | Lý do chọn, tối ưu (nếu có) kèm số đo thật |
+| `sections/04-thach-thuc-giai-phap.tex` | 4. Thách thức và giải pháp | Võ Văn Cường (đề xuất) | Ghi dần trong lúc làm |
+| `sections/05-kiem-thu.tex` | 5. Kiểm thử | Tô Tuệ Nghi (đề xuất) | Bốn nhóm theo đề 2.1; số liệu từ lần chạy thật |
+| `sections/06-cai-tien-tuong-lai.tex` | 6. Cải tiến tương lai | Tô Tuệ Nghi (đề xuất) | |
 
 ---
 
