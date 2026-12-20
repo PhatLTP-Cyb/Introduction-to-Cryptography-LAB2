@@ -16,6 +16,7 @@ fn record(max_views: Option<u32>) -> ShareRecord {
         max_views,
         views: 0,
         revoked: false,
+        require_auth: false,
     }
 }
 
