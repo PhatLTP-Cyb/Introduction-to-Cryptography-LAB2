@@ -18,12 +18,13 @@ use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
-use crate::{Error, Key, Result};
+use crate::{crypto::keywrap, Error, Key, Result};
 
 pub type PublicKey = [u8; 32];
 
 const HKDF_INFO_PREFIX: &[u8] = b"securenotes-v1-e2e";
 const FINGERPRINT_BYTES: usize = 16;
+const IDENTITY_WRAP_PREFIX: &str = "e2e-identity:";
 
 /// Sinh cap khoa X25519: `(bi_mat, cong_khai)`.
 pub fn generate_keypair() -> Result<(Key, PublicKey)> {
@@ -105,4 +106,40 @@ pub fn fingerprint(public: &PublicKey) -> Result<String> {
         .map(|[hi, lo]| format!("{hi:02x}{lo:02x}"))
         .collect();
     Ok(groups.join(" "))
+}
+
+/// Dung `note_id` tach mien cho khoa bi mat X25519 lau dai (`e2e-identity:<username>`).
+fn identity_wrap_id(username: &str) -> Result<String> {
+    if username.is_empty() {
+        return Err(Error::Invalid("ten nguoi dung khong duoc rong".into()));
+    }
+    Ok(format!("{IDENTITY_WRAP_PREFIX}{username}"))
+}
+
+/// Boc khoa bi mat X25519 lau dai bang `master_key` qua `crypto::keywrap::wrap_key`.
+///
+/// Khoa nay chi duoc boc bang `master_key` va dung `note_id = "e2e-identity:<username>"`
+/// (AAD o tang `keywrap` la `"keywrap:e2e-identity:<username>"`).
+/// Viec tach mien voi khoa ghi chu dua vao quy tac id ghi chu cua server khong chua
+/// dau `':'` (`valid_note_id` trong `server/http.rs`); neu quy tac nay doi thi phai
+/// doi thiet ke. Tra `Error::Invalid` neu `username` rong.
+pub fn wrap_identity_secret(
+    master_key: &Key,
+    identity_secret: &Key,
+    username: &str,
+) -> Result<Vec<u8>> {
+    let wrap_id = identity_wrap_id(username)?;
+    keywrap::wrap_key(master_key, identity_secret, &wrap_id)
+}
+
+/// Go boc khoa bi mat X25519 lau dai da boc bang `master_key` qua `crypto::keywrap::unwrap_key`.
+///
+/// Gia tri `Key` tra ve la mang `[u8; 32]` tran; ben goi phai goi `zeroize()` sau khi
+/// su dung. Khoa nay chi duoc boc bang `master_key`; tach mien voi khoa ghi chu dua vao
+/// quy tac id ghi chu cua server khong chua dau `':'` (`valid_note_id` trong `server/http.rs`),
+/// neu quy tac nay doi thi phai doi thiet ke. Tra `Error::Invalid` neu `username` rong.
+pub fn unwrap_identity_secret(master_key: &Key, wrapped: &[u8], username: &str) -> Result<Key> {
+    let wrap_id = identity_wrap_id(username)?;
+    let secret = Zeroizing::new(keywrap::unwrap_key(master_key, wrapped, &wrap_id)?);
+    Ok(*secret)
 }

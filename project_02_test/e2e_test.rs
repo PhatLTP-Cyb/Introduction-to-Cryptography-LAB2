@@ -109,6 +109,14 @@ fn end_to_end_note_key_transfer() {
     );
 }
 
+fn from_hex(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len() % 2, 0, "chuoi hex phai co do dai chan");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex hop le"))
+        .collect()
+}
+
 fn from_hex_32(hex: &str) -> [u8; 32] {
     assert_eq!(hex.len(), 64, "chuoi hex khoa phai dai 64 ky tu");
     let mut out = [0u8; 32];
@@ -268,5 +276,145 @@ fn error_messages_do_not_leak_secret_or_key_material() {
         assert!(!rendered.contains(&secret_hex));
         assert!(!rendered.contains(&secret_dbg));
         assert!(!rendered.contains("e0eb7a7c"));
+    }
+}
+
+#[test]
+fn wrap_and_unwrap_identity_secret_round_trip_and_fresh_nonce() {
+    let master_key = aead::generate_note_key().unwrap();
+    let (identity_secret, _) = e2e::generate_keypair().unwrap();
+
+    let wrapped_first = e2e::wrap_identity_secret(&master_key, &identity_secret, "alice").unwrap();
+    let wrapped_second = e2e::wrap_identity_secret(&master_key, &identity_secret, "alice").unwrap();
+
+    assert_eq!(wrapped_first.len(), 61);
+    assert_eq!(wrapped_second.len(), 61);
+    assert_ne!(
+        wrapped_first, wrapped_second,
+        "hai lan boc cung dau vao phai dung nonce ngau nhien khac nhau"
+    );
+
+    let unwrapped_first =
+        e2e::unwrap_identity_secret(&master_key, &wrapped_first, "alice").unwrap();
+    let unwrapped_second =
+        e2e::unwrap_identity_secret(&master_key, &wrapped_second, "alice").unwrap();
+    assert_eq!(unwrapped_first, identity_secret);
+    assert_eq!(unwrapped_second, identity_secret);
+}
+
+#[test]
+fn unwrap_identity_secret_rejects_wrong_username_wrong_key_and_tampering() {
+    let master_key = aead::generate_note_key().unwrap();
+    let other_master_key = aead::generate_note_key().unwrap();
+    let (identity_secret, _) = e2e::generate_keypair().unwrap();
+
+    let wrapped = e2e::wrap_identity_secret(&master_key, &identity_secret, "alice").unwrap();
+
+    let wrong_user_err = e2e::unwrap_identity_secret(&master_key, &wrapped, "bob").unwrap_err();
+    assert!(matches!(wrong_user_err, Error::Crypto(_)));
+
+    let wrong_key_err =
+        e2e::unwrap_identity_secret(&other_master_key, &wrapped, "alice").unwrap_err();
+    assert!(matches!(wrong_key_err, Error::Crypto(_)));
+
+    for idx in 0..wrapped.len() {
+        let mut tampered = wrapped.clone();
+        tampered[idx] ^= 0x01;
+        let err = e2e::unwrap_identity_secret(&master_key, &tampered, "alice").unwrap_err();
+        assert!(
+            matches!(err, Error::Crypto(_)),
+            "sua byte tai vi tri {idx} phai bi tu choi"
+        );
+    }
+}
+
+#[test]
+fn identity_secret_wrap_and_unwrap_reject_empty_username() {
+    let master_key = aead::generate_note_key().unwrap();
+    let (identity_secret, _) = e2e::generate_keypair().unwrap();
+    let wrapped = e2e::wrap_identity_secret(&master_key, &identity_secret, "alice").unwrap();
+
+    let wrap_err = e2e::wrap_identity_secret(&master_key, &identity_secret, "").unwrap_err();
+    assert!(matches!(wrap_err, Error::Invalid(_)));
+
+    let unwrap_err = e2e::unwrap_identity_secret(&master_key, &wrapped, "").unwrap_err();
+    assert!(matches!(unwrap_err, Error::Invalid(_)));
+}
+
+#[test]
+fn identity_secret_wrapping_is_domain_separated_from_note_key_wrapping() {
+    let master_key = aead::generate_note_key().unwrap();
+    let secret = aead::generate_note_key().unwrap();
+
+    let wrapped_as_note = keywrap::wrap_key(&master_key, &secret, "note-1").unwrap();
+    let cross_open_as_identity =
+        e2e::unwrap_identity_secret(&master_key, &wrapped_as_note, "note-1").unwrap_err();
+    assert!(matches!(cross_open_as_identity, Error::Crypto(_)));
+
+    let wrapped_as_identity = e2e::wrap_identity_secret(&master_key, &secret, "note-1").unwrap();
+    let cross_open_as_note =
+        keywrap::unwrap_key(&master_key, &wrapped_as_identity, "note-1").unwrap_err();
+    assert!(matches!(cross_open_as_note, Error::Crypto(_)));
+}
+
+#[test]
+fn unwrap_identity_secret_matches_independent_python_cryptography_vector() {
+    // Vector tinh doc lap bang Python cryptography 50.0.2 (AES-256-GCM,
+    // nonce = 0xb0..0xbb, AAD = 0x01 || "keywrap:e2e-identity:alice").
+    let master_key: [u8; 32] = std::array::from_fn(|i| i as u8);
+    let expected_secret: [u8; 32] = std::array::from_fn(|i| 0x60 + i as u8);
+    let blob = from_hex(
+        "01b0b1b2b3b4b5b6b7b8b9babbf93438c888a8dd382f91fdc9a130e6adf44d3b\
+         a1615bf94226b7f88a20ff8c69672b4a2d3fb85f7543e6b9de96523af6",
+    );
+    assert_eq!(blob.len(), 61);
+
+    let unwrapped = e2e::unwrap_identity_secret(&master_key, &blob, "alice").unwrap();
+    assert_eq!(unwrapped, expected_secret);
+}
+
+#[test]
+fn envelope_keywrap_matches_independent_python_cryptography_vector() {
+    // Vector tinh doc lap bang Python cryptography 50.0.2 (AES-256-GCM,
+    // nonce = 0xc0..0xcb, AAD = 0x01 || "keywrap:note-kat-e2e").
+    let session_key =
+        from_hex_32("f71fc442a6087b5f9611006d4d3589ace1e704d8a0a92c8b7fd397b78e32220c");
+    let expected_note_key: [u8; 32] = std::array::from_fn(|i| 0x40 + i as u8);
+    let blob = from_hex(
+        "01c0c1c2c3c4c5c6c7c8c9cacbdf67dc3c1c297c0614fb6ea821344193856880\
+         7d8f208d019680b0416b92141fc4567374ba98fe1ac22a5be6a383bcbd",
+    );
+    assert_eq!(blob.len(), 61);
+
+    let unwrapped = keywrap::unwrap_key(&session_key, &blob, "note-kat-e2e").unwrap();
+    assert_eq!(unwrapped, expected_note_key);
+}
+
+#[test]
+fn unwrap_identity_secret_errors_do_not_leak_key_material() {
+    let master_key: [u8; 32] = std::array::from_fn(|i| 0x10 + i as u8);
+    let wrong_master_key: [u8; 32] = std::array::from_fn(|i| 0x30 + i as u8);
+    let identity_secret: [u8; 32] = std::array::from_fn(|i| 0x60 + i as u8);
+
+    let wrapped = e2e::wrap_identity_secret(&master_key, &identity_secret, "alice").unwrap();
+    let errors = [
+        e2e::unwrap_identity_secret(&wrong_master_key, &wrapped, "alice").unwrap_err(),
+        e2e::unwrap_identity_secret(&master_key, &wrapped, "bob").unwrap_err(),
+        e2e::unwrap_identity_secret(&master_key, &wrapped, "").unwrap_err(),
+        e2e::wrap_identity_secret(&master_key, &identity_secret, "").unwrap_err(),
+    ];
+
+    let master_hex = to_hex(&master_key);
+    let wrong_master_hex = to_hex(&wrong_master_key);
+    let secret_hex = to_hex(&identity_secret);
+
+    for err in errors {
+        let display = format!("{err}");
+        let debug = format!("{err:?}");
+        for rendered in [&display, &debug] {
+            assert!(!rendered.contains(&master_hex));
+            assert!(!rendered.contains(&wrong_master_hex));
+            assert!(!rendered.contains(&secret_hex));
+        }
     }
 }
