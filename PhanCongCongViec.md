@@ -194,7 +194,8 @@ Mỗi người ghi lại phiên bản máy mình vào bảng này; báo cáo ph�
 | `getrandom` | 0.4.4 | Ngẫu nhiên từ hệ điều hành | |
 | `base64` | 0.23.1 | Mã hóa khóa và token trong URL | |
 | `serde`, `serde_json` | 1.0.230, 1.0.157 | Định dạng gửi nhận và lưu trữ | |
-| `tiny_http`, `ureq` | 0.12.0, 3.6.0 | Server và client HTTP đồng bộ, đơn giản | |
+| `httparse` | 1.10.1 | Phân tích dòng yêu cầu và header HTTP ở server; server tự đọc socket bằng `std::net` (NV2) | Thay `tiny_http` 0.12.0: thư viện này làm sập server khi client khai `Content-Length` rất lớn và không có thời gian chờ đọc (review PR #22). `httparse` là bộ phân tích của `hyper`, đã có sẵn trong `Cargo.lock` qua `ureq` |
+| `ureq` | 3.6.0 | Client HTTP đồng bộ (NV5) | |
 
 Trước khi nộp, đối chiếu bảng này với `Cargo.lock`.
 
@@ -251,7 +252,7 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
 | NV1 | Chưa bắt đầu | | |
-| NV2 | Xong phần mã, chờ kiểm chéo | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 19/19. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
+| NV2 | Đã sửa theo review của Phát, chờ duyệt lại | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 25/25. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian chờ, mỗi kết nối một luồng), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, giới hạn 10 lần đăng ký/đăng nhập mỗi phút mỗi IP; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
 | NV3 | Chưa bắt đầu | | |
 | NV4 | Chưa bắt đầu | | |
 | NV5 | Chưa bắt đầu | | |

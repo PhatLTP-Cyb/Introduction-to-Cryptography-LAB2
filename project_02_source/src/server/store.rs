@@ -5,11 +5,13 @@
 //! ban ghi chia se, khoa cong khai va phong bi E2E. Khong co ban ro hay khoa ghi chu
 //! nao trong kho, nen mo tep du lieu ra cung khong doc duoc ghi chu.
 //!
-//! Tep du lieu ghi theo kieu "ghi tep tam roi doi ten", de server tat giua chung
-//! khong lam hong tep cu.
+//! Tep du lieu ghi theo kieu "ghi tep tam, `sync_all`, roi doi ten", de server tat hoac
+//! mat dien giua chung khong lam hong tep cu. Luu loi thi `save_or_rollback` doc lai tep cu,
+//! nen du lieu trong bo nho luon khop voi tep.
 
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD as B64;
@@ -19,8 +21,16 @@ use serde::{Deserialize, Serialize};
 use crate::share::ShareRecord;
 use crate::{Error, Result, UnixSecs};
 
-/// Phien ban dinh dang tep du lieu; tang len khi doi cau truc.
+/// Phien ban dinh dang tep du lieu; tang len khi doi cau truc khong tuong thich.
+/// (Truong moi co `#[serde(default)]` thi khong can tang.)
 const DATA_VERSION: u32 = 1;
+
+/// Link da bi don (het han, thu hoi, het luot, ghi chu bi xoa) van duoc nho ly do trong
+/// bay nhieu giay, de nguoi mo link nhan 410 kem ly do thay vi 404. Chi nho token va ly do,
+/// khong nho ghi chu hay khoa nao.
+pub const GONE_SHARE_SECS: u64 = 24 * 60 * 60;
+/// Khoa bi mat X25519 da boc (NV4) dai 61 byte; chan gia tri qua lon.
+const MAX_WRAPPED_SECRET_KEY_LEN: usize = 1024;
 
 #[derive(Default)]
 pub struct Store {
@@ -29,8 +39,13 @@ pub struct Store {
     shares: HashMap<String, ShareRecord>,
     /// Khoa cong khai X25519 lau dai cua tung nguoi dung (NV4).
     public_keys: HashMap<String, Vec<u8>>,
+    /// Khoa bi mat X25519 lau dai cua tung nguoi dung, da boc bang `master_key` cua chinh ho
+    /// (NV4, `keywrap::wrap_key` voi `note_id = "e2e-identity:<user>"`). Server khong mo duoc.
+    wrapped_secret_keys: HashMap<String, Vec<u8>>,
     /// Phong bi E2E: khoa ghi chu da boc bang khoa phien, gui cho nguoi khac (NV4).
     envelopes: Vec<Envelope>,
+    /// Link da bi don: token -> ly do (xem `GONE_SHARE_SECS`).
+    gone_shares: HashMap<String, GoneShare>,
     /// Tep du lieu; `None` la chi giu trong bo nho (dung cho test).
     path: Option<PathBuf>,
 }
@@ -71,6 +86,49 @@ pub struct Envelope {
     pub wrapped_key: Vec<u8>,
 }
 
+/// Vi sao mot link khong con dung duoc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GoneReason {
+    Expired,
+    Revoked,
+    ViewLimit,
+}
+
+impl GoneReason {
+    fn error(self) -> Error {
+        match self {
+            GoneReason::Expired => Error::Expired,
+            GoneReason::Revoked => Error::Revoked,
+            GoneReason::ViewLimit => Error::ViewLimit,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            GoneReason::Expired => "expired",
+            GoneReason::Revoked => "revoked",
+            GoneReason::ViewLimit => "view_limit",
+        }
+    }
+
+    fn from_name(s: &str) -> Result<GoneReason> {
+        match s {
+            "expired" => Ok(GoneReason::Expired),
+            "revoked" => Ok(GoneReason::Revoked),
+            "view_limit" => Ok(GoneReason::ViewLimit),
+            _ => Err(Error::Invalid(format!("tep du lieu: ly do link sai: {s}"))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct GoneShare {
+    reason: GoneReason,
+    /// Luc bi don. `None`: bi xoa boi `remove_share`/`delete_note` (khong co `now`);
+    /// lan `purge_expired` ke tiep se dien.
+    since: Option<UnixSecs>,
+}
+
 impl Store {
     /// Mo kho gan voi tep `path`: doc tep neu co, neu chua co thi bat dau rong.
     /// Moi lan `save` se ghi lai toan bo vao tep nay.
@@ -91,6 +149,7 @@ impl Store {
     }
 
     /// Ghi toan bo kho ra tep (neu kho mo bang `open`). Kho chi trong bo nho thi khong lam gi.
+    /// Ghi ra tep tam, `sync_all` cho du lieu xuong dia, roi moi doi ten de thay tep cu.
     pub fn save(&self) -> Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
@@ -100,11 +159,33 @@ impl Store {
         let mut tmp = path.clone().into_os_string();
         tmp.push(".tmp");
         let tmp = PathBuf::from(tmp);
-        fs::write(&tmp, text)
+        let write_tmp = || -> std::io::Result<()> {
+            let mut f = File::create(&tmp)?;
+            f.write_all(text.as_bytes())?;
+            f.sync_all()
+        };
+        write_tmp()
             .map_err(|e| Error::Invalid(format!("khong ghi duoc {}: {e}", tmp.display())))?;
         fs::rename(&tmp, path)
             .map_err(|e| Error::Invalid(format!("khong ghi duoc {}: {e}", path.display())))?;
         Ok(())
+    }
+
+    /// `save`; neu loi thi doc lai tep (trang thai da luu lan cuoi) de bo thay doi chua luu,
+    /// roi tra loi cua `save`. Server goi ham nay sau moi yeu cau sua du lieu, nen client nhan
+    /// loi thi thay doi cung khong con trong bo nho (vi du dang ky lai khong bi 409).
+    pub fn save_or_rollback(&mut self) -> Result<()> {
+        let err = match self.save() {
+            Ok(()) => return Ok(()),
+            Err(e) => e,
+        };
+        if let Some(path) = self.path.clone() {
+            match Store::open(&path) {
+                Ok(saved) => *self = saved,
+                Err(e) => return Err(Error::Invalid(format!("{err}; khong hoan tac duoc: {e}"))),
+            }
+        }
+        Err(err)
     }
 
     // ----- Nguoi dung -----
@@ -161,7 +242,16 @@ impl Store {
             _ => return Err(Error::NotFound),
         }
         self.notes.remove(id);
-        self.shares.retain(|_, s| s.note_id != id);
+        let tokens: Vec<String> = self
+            .shares
+            .values()
+            .filter(|s| s.note_id == id)
+            .map(|s| s.token.clone())
+            .collect();
+        for token in tokens {
+            self.shares.remove(&token);
+            self.mark_gone(token, GoneReason::Revoked, None);
+        }
         self.envelopes.retain(|e| e.note_id != id);
         Ok(())
     }
@@ -177,7 +267,8 @@ impl Store {
             Some(n) if n.owner == rec.owner => {}
             _ => return Err(Error::NotFound),
         }
-        if self.shares.contains_key(&rec.token) {
+        // Token cua link da bi don cung khong dung lai, de link cu khong song lai.
+        if self.shares.contains_key(&rec.token) || self.gone_shares.contains_key(&rec.token) {
             return Err(Error::Conflict);
         }
         self.shares.insert(rec.token.clone(), rec);
@@ -185,7 +276,12 @@ impl Store {
     }
 
     /// Lay ban ghi de `share::check_access` cap nhat so luot. Nho `save` sau khi sua.
+    /// Link vua bi don (trong `GONE_SHARE_SECS`) tra `Expired`, `Revoked` hoac `ViewLimit`
+    /// (HTTP 410) thay vi `NotFound`.
     pub fn get_share_mut(&mut self, token: &str) -> Result<&mut ShareRecord> {
+        if let Some(g) = self.gone_shares.get(token) {
+            return Err(g.reason.error());
+        }
         self.shares.get_mut(token).ok_or(Error::NotFound)
     }
 
@@ -212,19 +308,53 @@ impl Store {
             _ => return Err(Error::NotFound),
         }
         self.shares.remove(token);
+        self.mark_gone(token.to_string(), GoneReason::Revoked, None);
         Ok(())
     }
 
     /// Xoa link khong con dung duoc nua: het han (`now >= expires_at`), da thu hoi,
-    /// hoac da het luot. Tra ve so ban ghi da xoa.
+    /// hoac da het luot; nho ly do them `GONE_SHARE_SECS` giay roi quen han.
+    /// Tra ve so ban ghi da xoa hoac da quen (0 nghia la khong co gi thay doi).
     pub fn purge_expired(&mut self, now: UnixSecs) -> Result<usize> {
-        let before = self.shares.len();
-        self.shares.retain(|_, s| {
-            let expired = now >= s.expires_at;
-            let used_up = s.max_views.is_some_and(|m| s.views >= m);
-            !(expired || s.revoked || used_up)
+        let dead: Vec<(String, GoneReason)> = self
+            .shares
+            .values()
+            .filter_map(|s| {
+                let reason = if s.revoked {
+                    GoneReason::Revoked
+                } else if now >= s.expires_at {
+                    GoneReason::Expired
+                } else if s.max_views.is_some_and(|m| s.views >= m) {
+                    GoneReason::ViewLimit
+                } else {
+                    return None;
+                };
+                Some((s.token.clone(), reason))
+            })
+            .collect();
+        let mut changed = dead.len();
+        for (token, reason) in dead {
+            self.shares.remove(&token);
+            self.mark_gone(token, reason, Some(now));
+        }
+
+        for g in self.gone_shares.values_mut() {
+            if g.since.is_none() {
+                g.since = Some(now);
+                changed += 1;
+            }
+        }
+        let before = self.gone_shares.len();
+        self.gone_shares.retain(|_, g| {
+            g.since
+                .is_none_or(|t| now < t.saturating_add(GONE_SHARE_SECS))
         });
-        Ok(before - self.shares.len())
+        changed += before - self.gone_shares.len();
+        Ok(changed)
+    }
+
+    fn mark_gone(&mut self, token: String, reason: GoneReason, since: Option<UnixSecs>) {
+        self.gone_shares.insert(token, GoneShare { reason, since });
     }
 
     // ----- Khoa cong khai va phong bi E2E (NV4 dung) -----
@@ -240,6 +370,31 @@ impl Store {
 
     pub fn get_public_key(&self, username: &str) -> Result<Vec<u8>> {
         self.public_keys
+            .get(username)
+            .cloned()
+            .ok_or(Error::NotFound)
+    }
+
+    /// Dat (hoac thay) khoa bi mat X25519 lau dai cua `username`, da boc bang `master_key`
+    /// cua chinh ho (NV4). Server chi giu, khong mo duoc. Chi chu tai khoan duoc goi
+    /// (lop HTTP kiem tra token truoc).
+    pub fn put_wrapped_secret_key(&mut self, username: &str, wrapped: Vec<u8>) -> Result<()> {
+        if !self.users.contains_key(username) {
+            return Err(Error::NotFound);
+        }
+        if wrapped.is_empty() || wrapped.len() > MAX_WRAPPED_SECRET_KEY_LEN {
+            return Err(Error::Invalid(
+                "khoa bi mat da boc rong hoac qua dai".into(),
+            ));
+        }
+        self.wrapped_secret_keys
+            .insert(username.to_string(), wrapped);
+        Ok(())
+    }
+
+    /// Khoa bi mat da boc cua `username`; chi tra cho chinh chu tai khoan.
+    pub fn get_wrapped_secret_key(&self, username: &str) -> Result<Vec<u8>> {
+        self.wrapped_secret_keys
             .get(username)
             .cloned()
             .ok_or(Error::NotFound)
@@ -295,6 +450,10 @@ struct DataFile {
     shares: Vec<ShareRow>,
     public_keys: Vec<PublicKeyRow>,
     envelopes: Vec<EnvelopeRow>,
+    #[serde(default)]
+    wrapped_secret_keys: Vec<PublicKeyRow>,
+    #[serde(default)]
+    gone_shares: Vec<GoneRow>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -328,6 +487,13 @@ struct ShareRow {
 struct PublicKeyRow {
     username: String,
     key: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct GoneRow {
+    token: String,
+    reason: String,
+    since: Option<UnixSecs>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -405,6 +571,21 @@ impl DataFile {
                     wrapped_key: B64.encode(&e.wrapped_key),
                 })
                 .collect(),
+            wrapped_secret_keys: sorted(&s.wrapped_secret_keys)
+                .into_iter()
+                .map(|(u, k)| PublicKeyRow {
+                    username: u.clone(),
+                    key: B64.encode(k),
+                })
+                .collect(),
+            gone_shares: sorted(&s.gone_shares)
+                .into_iter()
+                .map(|(t, g)| GoneRow {
+                    token: t.clone(),
+                    reason: g.reason.name().to_string(),
+                    since: g.since,
+                })
+                .collect(),
         }
     }
 
@@ -458,6 +639,19 @@ impl DataFile {
                 sender: e.sender,
                 recipient: e.recipient,
             });
+        }
+        for k in self.wrapped_secret_keys {
+            s.wrapped_secret_keys.insert(k.username, unb64(&k.key)?);
+        }
+        for g in self.gone_shares {
+            let reason = GoneReason::from_name(&g.reason)?;
+            s.gone_shares.insert(
+                g.token,
+                GoneShare {
+                    reason,
+                    since: g.since,
+                },
+            );
         }
         Ok(s)
     }

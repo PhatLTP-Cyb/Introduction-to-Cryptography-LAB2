@@ -50,6 +50,11 @@ fn main() {
     let data_path = std::env::var("NOTES_DATA").unwrap_or_else(|_| "server-data.json".to_string());
     let mut service = Service::new(pepper, jwt_secret);
     service.store = Store::open(&data_path).unwrap_or_else(|e| fail(&e.to_string()));
+    // Ghi thu ngay luc khoi dong: thu muc khong ghi duoc thi dung han, khong doi den
+    // yeu cau dau tien moi bao loi.
+    if let Err(e) = service.store.save() {
+        fail(&format!("khong ghi duoc tep du lieu {data_path}: {e}"));
+    }
     eprintln!("tep du lieu: {data_path}");
 
     if let Err(e) = http::serve(service, &addr) {

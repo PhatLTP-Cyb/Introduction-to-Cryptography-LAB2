@@ -355,9 +355,14 @@ mod store_tests {
         st.delete_note("alice", "n1").unwrap();
         assert_eq!(
             st.get_share_mut("t1").err(),
-            Some(Error::NotFound),
-            "link cua ghi chu da xoa phai mat"
+            Some(Error::Revoked),
+            "link cua ghi chu da xoa phai bao da thu hoi"
         );
+        assert!(st
+            .list_shares("alice")
+            .unwrap()
+            .iter()
+            .all(|s| s.token != "t1"));
         assert!(st.get_share_mut("t2").is_ok());
     }
 
@@ -396,6 +401,11 @@ mod store_tests {
         );
         st.remove_share("alice", "t1").unwrap();
         assert_eq!(st.remove_share("alice", "t1"), Err(Error::NotFound));
+        assert_eq!(
+            st.get_share_mut("t1").err(),
+            Some(Error::Revoked),
+            "link da huy phai bao da thu hoi (410), khong phai khong co (404)"
+        );
     }
 
     #[test]
@@ -426,6 +436,76 @@ mod store_tests {
     }
 
     #[test]
+    fn purged_links_still_report_why_for_a_while() {
+        use securenotes::server::store::GONE_SHARE_SECS;
+        let mut st = Store::default();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        st.put_share(share("het-han", "n1", "alice", NOW, None))
+            .unwrap();
+        st.put_share(share("het-luot", "n1", "alice", NOW + 10, Some(1)))
+            .unwrap();
+        st.put_share(share("thu-hoi", "n1", "alice", NOW + 10, None))
+            .unwrap();
+        st.put_share(share("huy", "n1", "alice", NOW + 10, None))
+            .unwrap();
+        st.get_share_mut("het-luot").unwrap().views = 1;
+        st.get_share_mut("thu-hoi").unwrap().revoked = true;
+        st.remove_share("alice", "huy").unwrap();
+
+        // Truoc day link bi don sau toi da 30 giay va nguoi mo link nhan 404 thay vi 410.
+        need!(st.purge_expired(NOW), "Store::purge_expired");
+        assert_eq!(st.get_share_mut("het-han").err(), Some(Error::Expired));
+        assert_eq!(st.get_share_mut("het-luot").err(), Some(Error::ViewLimit));
+        assert_eq!(st.get_share_mut("thu-hoi").err(), Some(Error::Revoked));
+        assert_eq!(st.get_share_mut("huy").err(), Some(Error::Revoked));
+        assert_eq!(st.get_share_mut("khong-co").err(), Some(Error::NotFound));
+        assert_eq!(
+            st.put_share(share("het-han", "n1", "alice", NOW + 99, None)),
+            Err(Error::Conflict),
+            "token cua link cu khong duoc dung lai"
+        );
+
+        // Het thoi gian nho ly do thi quen han.
+        assert_eq!(st.purge_expired(NOW + GONE_SHARE_SECS - 1).unwrap(), 0);
+        assert_eq!(st.purge_expired(NOW + GONE_SHARE_SECS).unwrap(), 4);
+        for t in ["het-han", "het-luot", "thu-hoi", "huy"] {
+            assert_eq!(st.get_share_mut(t).err(), Some(Error::NotFound), "{t}");
+        }
+    }
+
+    #[test]
+    fn failed_save_rolls_back_unsaved_changes() {
+        let dir = std::env::temp_dir().join(format!("securenotes-rollback-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("server-data.json");
+        let mut st = Store::open(&path).unwrap();
+        need!(st.put_note(note("n1", "alice")), "Store::put_note");
+        st.save_or_rollback().unwrap();
+
+        // Chan ghi: dat mot thu muc trung ten tep tam.
+        let blocker = dir.join("server-data.json.tmp");
+        std::fs::create_dir_all(&blocker).unwrap();
+        st.put_note(note("n2", "alice")).unwrap();
+        assert!(st.save_or_rollback().is_err());
+        assert_eq!(
+            st.get_note("n2"),
+            Err(Error::NotFound),
+            "luu loi thi thay doi chua luu phai bi bo, khong con trong bo nho"
+        );
+        assert!(
+            st.get_note("n1").is_ok(),
+            "du lieu da luu truoc do con nguyen"
+        );
+
+        std::fs::remove_dir(&blocker).unwrap();
+        st.put_note(note("n2", "alice")).unwrap();
+        st.save_or_rollback().unwrap();
+        assert!(Store::open(&path).unwrap().get_note("n2").is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn data_file_round_trip_without_secrets() {
         let dir = std::env::temp_dir().join(format!("securenotes-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -441,6 +521,22 @@ mod store_tests {
         need!(s.store.put_note(note("n1", "alice")), "Store::put_note");
         s.store
             .put_share(share("t1", "n1", "alice", NOW + 60, Some(3)))
+            .unwrap();
+        s.store
+            .put_share(share("t2", "n1", "alice", NOW + 60, None))
+            .unwrap();
+        s.store.remove_share("alice", "t2").unwrap();
+        // Khoa bi mat X25519 da boc cua NV4: chi luu cho nguoi dung co that, khong nhan rong.
+        assert_eq!(
+            s.store.put_wrapped_secret_key("khong-co", vec![1; 61]),
+            Err(Error::NotFound)
+        );
+        assert!(matches!(
+            s.store.put_wrapped_secret_key("alice", Vec::new()),
+            Err(Error::Invalid(_))
+        ));
+        s.store
+            .put_wrapped_secret_key("alice", vec![0x5A; 61])
             .unwrap();
         s.store.save().unwrap();
 
@@ -460,6 +556,11 @@ mod store_tests {
         s2.store = Store::open(&path).unwrap();
         assert_eq!(s2.store.get_note("n1").unwrap(), note("n1", "alice"));
         assert_eq!(s2.store.list_shares("alice").unwrap()[0].max_views, Some(3));
+        assert_eq!(s2.store.get_share_mut("t2").err(), Some(Error::Revoked));
+        assert_eq!(
+            s2.store.get_wrapped_secret_key("alice").unwrap(),
+            vec![0x5A; 61]
+        );
         assert!(s2.login("alice", b"login-secret-rat-bi-mat", NOW).is_ok());
 
         std::fs::write(&path, "{ khong phai json").unwrap();
@@ -476,13 +577,41 @@ mod http_tests {
     use base64::engine::general_purpose::STANDARD as B64;
     use base64::Engine as _;
     use securenotes::server::http;
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::time::{Duration, Instant};
 
-    /// Mo server that tren cong ngau nhien, tra ve dia chi goc.
+    /// Bo qua khi phan NV2 chua cai (giong cac test khac).
+    fn nv2_ready() -> bool {
+        !test_util::skip(
+            &service().register("x", b"0123456789abcdef", b"x"),
+            "Service::register",
+        )
+    }
+
+    /// Mo server that tren cong ngau nhien, tra ve dia chi.
+    fn start_addr() -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        // Tao `Service` (co mot lan Argon2) truoc, de server san sang nhan ket noi khi ham tra ve.
+        let svc = service();
+        std::thread::spawn(move || http::serve_on(svc, listener));
+        addr
+    }
+
     fn start() -> String {
-        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-        let port = server.server_addr().to_ip().unwrap().port();
-        std::thread::spawn(move || http::serve_on(service(), server));
-        format!("http://127.0.0.1:{port}")
+        format!("http://{}", start_addr())
+    }
+
+    /// Gui yeu cau HTTP tho (khong qua ureq, de gui duoc yeu cau sai), tra ve toan bo tra loi.
+    fn raw(addr: SocketAddr, request: &[u8]) -> String {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        // Server co the tra loi va dong truoc khi nhan het (413, 431): bo qua loi ghi.
+        let _ = s.write_all(request);
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out);
+        String::from_utf8_lossy(&out).into_owned()
     }
 
     fn post(
@@ -526,11 +655,7 @@ mod http_tests {
 
     #[test]
     fn register_login_upload_download_delete_over_http() {
-        // Bo qua khi phan NV2 chua cai (giong cac test khac).
-        if test_util::skip(
-            &service().register("x", b"0123456789abcdef", b"x"),
-            "Service::register",
-        ) {
+        if !nv2_ready() {
             return;
         }
         let base = start();
@@ -624,5 +749,149 @@ mod http_tests {
         delete(&format!("{base}/notes/note-1"), &token).unwrap();
         assert_eq!(get(&format!("{base}/notes/note-1"), Some(&token)), Err(404));
         assert_eq!(get(&format!("{base}/khong-co"), None), Err(404));
+    }
+
+    #[test]
+    fn oversized_or_malformed_requests_are_rejected_and_server_survives() {
+        if !nv2_ready() {
+            return;
+        }
+        let addr = start_addr();
+        let status = |req: &[u8]| raw(addr, req).lines().next().unwrap_or("").to_string();
+
+        // Truoc day `Content-Length` cuc lon lam sap ca server (tiny_http cap phat theo so nay).
+        let cases: [(&[u8], &str); 6] = [
+            (
+                b"POST /register HTTP/1.1\r\nHost: t\r\nContent-Length: 100000000000000\r\n\r\n",
+                "413",
+            ),
+            (
+                b"POST /register HTTP/1.1\r\nHost: t\r\nContent-Length: 99999999999999999999999999\r\n\r\n",
+                "413",
+            ),
+            (
+                b"POST /register HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+                "411",
+            ),
+            (
+                b"POST /register HTTP/1.1\r\nHost: t\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+                "400",
+            ),
+            (
+                b"POST /register HTTP/1.1\r\nHost: t\r\nContent-Length: -1\r\n\r\n",
+                "400",
+            ),
+            (b"khong phai http\r\n\r\n", "400"),
+        ];
+        for (req, want) in cases {
+            let got = status(req);
+            assert!(
+                got.starts_with(&format!("HTTP/1.1 {want}")),
+                "{}: {got}",
+                String::from_utf8_lossy(req)
+            );
+        }
+        let mut big = b"GET /salt?user=a HTTP/1.1\r\nX-Pad: ".to_vec();
+        big.extend(vec![b'a'; 20_000]);
+        big.extend(b"\r\n\r\n");
+        assert!(status(&big).starts_with("HTTP/1.1 431"));
+
+        // Server van song sau tat ca cac yeu cau tren.
+        assert!(
+            status(b"GET /salt?user=alice HTTP/1.1\r\nHost: t\r\n\r\n").starts_with("HTTP/1.1 200")
+        );
+    }
+
+    #[test]
+    fn slow_client_does_not_block_other_clients() {
+        if !nv2_ready() {
+            return;
+        }
+        let addr = start_addr();
+        // Client cham: khai than 2000 byte roi im lang (truoc day lam treo ca server).
+        let mut slow = TcpStream::connect(addr).unwrap();
+        slow.write_all(b"POST /login HTTP/1.1\r\nHost: t\r\nContent-Length: 2000\r\n\r\n")
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+
+        let started = Instant::now();
+        let resp = raw(addr, b"GET /salt?user=alice HTTP/1.1\r\nHost: t\r\n\r\n");
+        assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+        // Neu bi chan, client nay phai doi it nhat 10 giay (server cho client cham toi da 10 giay).
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "client khac bi chan {:?}",
+            started.elapsed()
+        );
+        drop(slow);
+    }
+
+    #[test]
+    fn paths_are_canonical_and_share_tokens_stay_out_of_logs() {
+        assert_eq!(http::redact_for_log("/s/BI-MAT"), "/s/<token>");
+        assert_eq!(http::redact_for_log("/shares/BI-MAT"), "/shares/<token>");
+        assert_eq!(
+            http::redact_for_log("/shares/BI-MAT?x=1"),
+            "/shares/<token>"
+        );
+        for p in [
+            "//s/BI-MAT",
+            "/s//BI-MAT",
+            "/s/BI-MAT/",
+            "/./s/BI-MAT",
+            "/x/../s/BI-MAT",
+            "/S/BI-MAT",
+            "/%73/BI-MAT",
+            "/s/BI-MAT/x",
+            "s/BI-MAT",
+            "/khong-co/BI-MAT",
+        ] {
+            assert!(!http::redact_for_log(p).contains("BI-MAT"), "{p}");
+        }
+        assert_eq!(http::redact_for_log("/notes/n1"), "/notes/n1");
+        assert_eq!(http::redact_for_log("/salt?user=alice"), "/salt");
+
+        if !nv2_ready() {
+            return;
+        }
+        // Duong dan khong o dang chuan bi tu choi, khong doan y (truoc day `//s/x` lot qua).
+        let addr = start_addr();
+        for p in [
+            "//s/abc",
+            "/notes/",
+            "/s/./abc",
+            "/s/x/../abc",
+            "//shares/abc",
+        ] {
+            let resp = raw(
+                addr,
+                format!("GET {p} HTTP/1.1\r\nHost: t\r\n\r\n").as_bytes(),
+            );
+            assert!(resp.starts_with("HTTP/1.1 400"), "{p}: {resp}");
+        }
+    }
+
+    #[test]
+    fn register_and_login_are_rate_limited_per_ip() {
+        if !nv2_ready() {
+            return;
+        }
+        let base = start();
+        // Than rong: 400 nhanh, khong ton Argon2, nhung van tinh vao gioi han.
+        for _ in 0..http::AUTH_RATE_LIMIT {
+            assert_eq!(
+                post(&format!("{base}/login"), None, serde_json::json!({})),
+                Err(400)
+            );
+        }
+        assert_eq!(
+            post(&format!("{base}/login"), None, serde_json::json!({})),
+            Err(429)
+        );
+        assert_eq!(
+            post(&format!("{base}/register"), None, serde_json::json!({})),
+            Err(429)
+        );
+        assert!(get(&format!("{base}/salt?user=alice"), None).is_ok());
     }
 }

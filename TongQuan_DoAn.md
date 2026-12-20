@@ -30,7 +30,7 @@ Cộng thêm client dòng lệnh để dùng được hệ thống (`client/`, N
 ```text
       MAY NGUOI DUNG (tin cay)                         SERVER (khong tin cay, khong doc duoc ghi chu)
   +----------------------------------+            +-------------------------------------------+
-  |  client                          |            |  http (tiny_http)                         |
+  |  client                          |            |  http (httparse)                          |
   |   - nhap mat khau                |   HTTP     |    |                                      |
   |   - kdf: mat khau -> login_secret| ---------> |  Service: dang ky, dang nhap, JWT         |
   |                    -> master_key |            |    |                                      |
