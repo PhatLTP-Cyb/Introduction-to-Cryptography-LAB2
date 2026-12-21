@@ -39,12 +39,21 @@ argon2 = "0.6.0"
 base64 = "0.23.1"
 getrandom = "0.4.4"
 hkdf = "0.13.0"
+httparse = "1.10.1"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 rpassword = "7"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-tiny_http = "0.12.0"
 ureq = "3.6.0"
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 zeroize = "1.9.2"
+
+# Argon2id (m=19 MiB) o ban debug khong toi uu mat ~1 giay moi lan, lam `cargo run`, `cargo test`
+# va demo cham. Chi bat toi uu cho Argon2 va BLAKE2b (ham bam ben trong Argon2); ket qua tinh
+# khong doi, cac crate khac van build debug nhu cu.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

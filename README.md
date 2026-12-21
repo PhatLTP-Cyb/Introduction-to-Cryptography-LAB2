@@ -84,9 +84,11 @@ Chỉ tin test khi **không** còn dòng `CHUA CAI`. Một test `ok` mà còn `C
 Cần hai cửa sổ terminal trong `project_02_source`. Cửa sổ 1, server:
 
 ```powershell
-$env:NOTES_PEPPER="doi-gia-tri-nay"; $env:NOTES_JWT_SECRET="doi-gia-tri-nay-dai-it-nhat-32-ky-tu"
+$env:NOTES_PEPPER="doi-gia-tri-pepper-nay"; $env:NOTES_JWT_SECRET="doi-gia-tri-nay-dai-it-nhat-32-ky-tu"
 cargo run --bin server -- 127.0.0.1:8080
 ```
+
+Server từ chối chạy nếu thiếu `NOTES_PEPPER` (ít nhất 16 byte) hoặc `NOTES_JWT_SECRET` (ít nhất 32 byte). Dữ liệu ghi vào `server-data.json` trong thư mục hiện tại; đổi bằng biến `NOTES_DATA`. Định dạng API HTTP ghi ở đầu tệp `project_02_source/src/server/http.rs`.
 
 Cửa sổ 2, client:
 
