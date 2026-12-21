@@ -90,18 +90,18 @@ Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm: t
 
 | Xong | Hàm | Việc cần làm |
 |---|---|---|
-| ☐ | `password::hash_password` | Argon2id, salt ngẫu nhiên mỗi lần, kết hợp pepper; trả chuỗi PHC |
-| ☐ | `password::verify_password` | `Ok(true)` / `Ok(false)`; chuỗi PHC hỏng trả `Err`, không panic |
-| ☐ | `jwt::issue_token` | Cấp JWT với `sub`, `exp = now + ttl` |
-| ☐ | `jwt::verify_token` | Kiểm tra chữ ký và hạn theo `now` truyền vào; từ chối `alg: none` |
-| ☐ | `Service::register` | Trùng tên → `Conflict`; tên hoặc secret rỗng → `Invalid` |
-| ☐ | `Service::kdf_salt` | Trả salt thật; với tên không tồn tại trả salt giả cố định theo tên |
-| ☐ | `Service::login` | Sai tên và sai mật khẩu cùng báo một lỗi `Auth` |
-| ☐ | `Service::authenticate` | Kiểm tra token, trả tên người dùng |
-| ☐ | `Store::put_note`, `get_note`, `list_notes`, `delete_note` | Kho ghi chú đã mã hóa (xóa ghi chú phải xóa luôn link chia sẻ) |
-| ☐ | `Store::put_share`, `get_share_mut`, `list_shares`, `remove_share` | Kho bản ghi chia sẻ |
-| ☐ | `Store::purge_expired` | Xóa bản ghi hết hạn, trả số bản ghi đã xóa |
-| ☐ | `http::serve` | Bảng đường dẫn trong đầu tệp `server/http.rs`; mặc định chỉ nghe `127.0.0.1` |
+| ☑ | `password::hash_password` | Argon2id, salt ngẫu nhiên mỗi lần, kết hợp pepper; trả chuỗi PHC |
+| ☑ | `password::verify_password` | `Ok(true)` / `Ok(false)`; chuỗi PHC hỏng trả `Err`, không panic |
+| ☑ | `jwt::issue_token` | Cấp JWT với `sub`, `exp = now + ttl` |
+| ☑ | `jwt::verify_token` | Kiểm tra chữ ký và hạn theo `now` truyền vào; từ chối `alg: none` |
+| ☑ | `Service::register` | Trùng tên → `Conflict`; tên hoặc secret rỗng → `Invalid` |
+| ☑ | `Service::kdf_salt` | Trả salt thật; với tên không tồn tại trả salt giả cố định theo tên |
+| ☑ | `Service::login` | Sai tên và sai mật khẩu cùng báo một lỗi `Auth` |
+| ☑ | `Service::authenticate` | Kiểm tra token, trả tên người dùng |
+| ☑ | `Store::put_note`, `get_note`, `list_notes`, `delete_note` | Kho ghi chú đã mã hóa (xóa ghi chú phải xóa luôn link chia sẻ) |
+| ☑ | `Store::put_share`, `get_share_mut`, `list_shares`, `remove_share` | Kho bản ghi chia sẻ |
+| ☑ | `Store::purge_expired` | Xóa bản ghi hết hạn, trả số bản ghi đã xóa |
+| ☑ | `http::serve` | Bảng đường dẫn trong đầu tệp `server/http.rs`; mặc định chỉ nghe `127.0.0.1` |
 
 ### 4.3. NV3: `src/share/mod.rs`
 
@@ -194,7 +194,8 @@ Mỗi người ghi lại phiên bản máy mình vào bảng này; báo cáo ph�
 | `getrandom` | 0.4.4 | Ngẫu nhiên từ hệ điều hành | |
 | `base64` | 0.23.1 | Mã hóa khóa và token trong URL | |
 | `serde`, `serde_json` | 1.0.230, 1.0.157 | Định dạng gửi nhận và lưu trữ | |
-| `tiny_http`, `ureq` | 0.12.0, 3.6.0 | Server và client HTTP đồng bộ, đơn giản | |
+| `httparse` | 1.10.1 | Phân tích dòng yêu cầu và header HTTP ở server; server tự đọc socket bằng `std::net` (NV2) | Thay `tiny_http` 0.12.0: thư viện này làm sập server khi client khai `Content-Length` rất lớn và không có thời gian chờ đọc (review PR #22). `httparse` là bộ phân tích của `hyper`, đã có sẵn trong `Cargo.lock` qua `ureq` |
+| `ureq` | 3.6.0 | Client HTTP đồng bộ (NV5) | |
 
 Trước khi nộp, đối chiếu bảng này với `Cargo.lock`.
 
@@ -251,7 +252,7 @@ Cập nhật ngày 15/12/2026: mới dựng khung, **chưa có hàm nào đượ
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
 | NV1 | Chưa bắt đầu | | |
-| NV2 | Chưa bắt đầu | | |
+| NV2 | Đã sửa theo review của Phát (lần 2), chờ duyệt lại | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 27/27. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian đọc, gửi và đọc bỏ sau khi trả lời; mỗi kết nối một luồng; mỗi IP tối đa 16 kết nối), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, mỗi IP mỗi phút tối đa 10 lần đăng ký/đăng nhập sai và 60 lần tính cả đăng nhập đúng; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4; Argon2 ở bản debug được bật tối ưu. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
 | NV3 | Chưa bắt đầu | | |
 | NV4 | Chưa bắt đầu | | |
 | NV5 | Chưa bắt đầu | | |
