@@ -79,6 +79,7 @@ use serde_json::{json, Value};
 
 use crate::server::store::StoredNote;
 use crate::server::{Service, TOKEN_TTL_SECS};
+use crate::share::{self, ShareRecord};
 use crate::{Error, Result, UnixSecs};
 
 /// Than yeu cau toi da: 32 MiB (ghi chu ~24 MiB sau khi ma hoa base64).
@@ -501,20 +502,16 @@ fn route(service: &mut Service, req: &HttpRequest, segs: &[&str], now: UnixSecs)
         }
 
         // ----- NV3: link tam thoi -----
-        // TODO(NV3): POST /notes/{id}/share: kiem tra chu so huu, `share::new_share_token`,
-        // `service.store.put_share`; tra token (client tu ghep URL, khoa nam sau `#`).
-        ("POST", ["notes", _id, "share"]) => {
-            auth(service, req, now)?;
-            Err(Error::NotImplemented("http: POST /notes/{id}/share (NV3)").into())
+        ("POST", ["notes", id, "share"]) => {
+            let user = auth(service, req, now)?;
+            create_share(service, &user, id, body, now)
         }
-        // TODO(NV3): DELETE /shares/{token}: `service.store.remove_share(&user, token)`.
-        ("DELETE", ["shares", _token]) => {
-            auth(service, req, now)?;
-            Err(Error::NotImplemented("http: DELETE /shares/{token} (NV3)").into())
+        ("DELETE", ["shares", token]) => {
+            let user = auth(service, req, now)?;
+            service.store.remove_share(&user, token)?;
+            Ok((200, json!({})))
         }
-        // TODO(NV3): GET /s/{token}: `get_share_mut` -> `share::check_access(rec, now)` -> tra blob.
-        // `get_share_mut` da tra `Expired`/`Revoked`/`ViewLimit` (410) cho link vua bi don.
-        ("GET", ["s", _token]) => Err(Error::NotImplemented("http: GET /s/{token} (NV3)").into()),
+        ("GET", ["s", token]) => open_share(service, req, token, now),
 
         // ----- NV4: khoa cong khai va phong bi E2E -----
         // TODO(NV4): dung `store.put_public_key`, `get_public_key`, `put_wrapped_secret_key`,
@@ -931,6 +928,72 @@ fn list_shares(service: &Service, user: &str) -> HttpResult {
         })
         .collect();
     Ok((200, json!({ "shares": shares })))
+}
+
+/// Tran thoi han link: 30 ngay.
+pub const MAX_SHARE_TTL_SECS: u64 = 30 * 24 * 60 * 60;
+
+#[derive(Deserialize)]
+struct CreateShareReq {
+    ttl_secs: u64,
+    #[serde(default)]
+    max_views: Option<u32>,
+    #[serde(default)]
+    require_auth: bool,
+}
+
+/// `POST /notes/{id}/share`: tao ban ghi chia se. Server khong biet khoa ghi chu; client
+/// tu ghep URL (`share::build_url`) nen khoa chi nam sau `#`.
+fn create_share(
+    service: &mut Service,
+    user: &str,
+    note_id: &str,
+    body: &[u8],
+    now: UnixSecs,
+) -> HttpResult {
+    let r: CreateShareReq = parse(body)?;
+    if r.ttl_secs == 0 || r.ttl_secs > MAX_SHARE_TTL_SECS {
+        return Err(bad("ttl_secs phai tu 1 den 2592000 (30 ngay)"));
+    }
+    if r.max_views == Some(0) {
+        return Err(bad("max_views phai >= 1"));
+    }
+    let token = share::new_share_token()?;
+    let expires_at = now.saturating_add(r.ttl_secs);
+    service.store.put_share(ShareRecord {
+        token: token.clone(),
+        note_id: note_id.to_string(),
+        owner: user.to_string(),
+        expires_at,
+        max_views: r.max_views,
+        views: 0,
+        revoked: false,
+        require_auth: r.require_auth,
+    })?;
+    Ok((201, json!({ "token": token, "expires_at": expires_at })))
+}
+
+/// `GET /s/{token}`. Thu tu co chu y: (1) xac thuc neu link yeu cau, de nguoi chua dang nhap
+/// khong dot duoc luot xem; (2) doc ghi chu, de `views` khong tang khi ghi chu da mat;
+/// (3) `check_access` cuoi cung. Chi tra `note_id`, `name`, `blob`: khong khoa, owner, `wrapped_key`.
+fn open_share(service: &mut Service, req: &HttpRequest, token: &str, now: UnixSecs) -> HttpResult {
+    let (note_id, require_auth) = {
+        let rec = service.store.get_share_mut(token)?;
+        (rec.note_id.clone(), rec.require_auth)
+    };
+    if require_auth {
+        auth(service, req, now)?;
+    }
+    let (name, blob) = {
+        let n = service.store.get_note(&note_id)?;
+        (n.name.clone(), n.blob.clone())
+    };
+    let rec = service.store.get_share_mut(token)?;
+    share::check_access(rec, now)?;
+    Ok((
+        200,
+        json!({ "note_id": note_id, "name": name, "blob": B64.encode(&blob) }),
+    ))
 }
 
 #[cfg(test)]
