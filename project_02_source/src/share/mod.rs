@@ -28,6 +28,9 @@ pub struct ShareRecord {
     pub max_views: Option<u32>,
     pub views: u32,
     pub revoked: bool,
+    /// Neu true, nguoi mo link phai dang nhap (header Authorization) moi doc duoc.
+    /// Chi co nghia o tang HTTP; check_access khong doi.
+    pub require_auth: bool,
 }
 
 fn invalid(msg: &str) -> Error {
