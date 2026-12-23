@@ -37,6 +37,10 @@ path = "../project_02_test/e2e_test.rs"
 name = "share_http_test"
 path = "../project_02_test/share_http_test.rs"
 
+[[test]]
+name = "client_test"
+path = "../project_02_test/client_test.rs"
+
 [dependencies]
 aes-gcm = "0.11.1"
 argon2 = "0.6.0"
@@ -49,7 +53,8 @@ rpassword = "7"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-ureq = "3.6.0"
+# Client chi goi http://: tat TLS de khong keo theo aws-lc-sys (can trinh bien dich C, issue #20).
+ureq = { version = "3.6.0", default-features = false }
 x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
 zeroize = "1.9.2"
 

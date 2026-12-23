@@ -78,13 +78,13 @@ Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm: t
 
 | Xong | Hàm | Việc cần làm |
 |---|---|---|
-| ☐ | `aead::generate_note_key` | Khóa 256 bit từ bộ sinh ngẫu nhiên của hệ điều hành |
-| ☐ | `aead::encrypt` | AES-256-GCM, nonce ngẫu nhiên 12 byte ghép trước bản mã; `aad` được xác thực |
-| ☐ | `aead::decrypt` | Giải mã; blob ngắn, sai khóa, sai `aad`, bị sửa đều trả `Error::Crypto`, không panic |
-| ☐ | `kdf::generate_salt` | Salt ngẫu nhiên 16 byte |
-| ☐ | `kdf::derive_login_and_master` | Argon2id, rồi HKDF tách thành `login_secret` và `master_key` với hai nhãn khác nhau |
-| ☐ | `keywrap::wrap_key` | Bọc khóa ghi chú, gắn `note_id` vào AAD |
-| ☐ | `keywrap::unwrap_key` | Gỡ bọc; sai khóa hoặc sai `note_id` trả `Error::Crypto` |
+| ☑ | `aead::generate_note_key` | Khóa 256 bit từ bộ sinh ngẫu nhiên của hệ điều hành |
+| ☑ | `aead::encrypt` | AES-256-GCM, nonce ngẫu nhiên 12 byte ghép trước bản mã; `aad` được xác thực |
+| ☑ | `aead::decrypt` | Giải mã; blob ngắn, sai khóa, sai `aad`, bị sửa đều trả `Error::Crypto`, không panic |
+| ☑ | `kdf::generate_salt` | Salt ngẫu nhiên 16 byte |
+| ☑ | `kdf::derive_login_and_master` | Argon2id, rồi HKDF tách thành `login_secret` và `master_key` với hai nhãn khác nhau |
+| ☑ | `keywrap::wrap_key` | Bọc khóa ghi chú, gắn `note_id` vào AAD |
+| ☑ | `keywrap::unwrap_key` | Gỡ bọc; sai khóa hoặc sai `note_id` trả `Error::Crypto` |
 
 ### 4.2. NV2: `src/auth/`, `src/server/`
 
@@ -107,10 +107,10 @@ Không đổi tên hoặc chữ ký các hàm `pub` khi chưa báo cả nhóm: t
 
 | Xong | Hàm | Việc cần làm |
 |---|---|---|
-| ☐ | `new_share_token` | Token ngẫu nhiên 128 bit, base64url không đệm (22 ký tự) |
-| ☐ | `build_url` | `base/s/<token>#<khóa base64url>` |
-| ☐ | `parse_url` | Tách `(token, khóa)`; URL thiếu `#`, khóa sai độ dài, sai base64 → `Invalid` |
-| ☐ | `check_access` | Thứ tự: thu hồi → hết hạn → hết lượt; chỉ tăng `views` khi thành công; `now == expires_at` là đã hết hạn |
+| ☑ | `new_share_token` | Token ngẫu nhiên 128 bit, base64url không đệm (22 ký tự) |
+| ☑ | `build_url` | `base/s/<token>#<khóa base64url>` |
+| ☑ | `parse_url` | Tách `(token, khóa)`; URL thiếu `#`, khóa sai độ dài, sai base64 → `Invalid` |
+| ☑ | `check_access` | Thứ tự: thu hồi → hết hạn → hết lượt; chỉ tăng `views` khi thành công; `now == expires_at` là đã hết hạn |
 
 NV3 cũng làm các đường dẫn chia sẻ trong `server/http.rs`: tạo link, hủy chia sẻ, mở link, và tác vụ dọn dữ liệu hết hạn định kỳ. Phối hợp với NV2 về cấu trúc `Store`.
 
@@ -118,9 +118,9 @@ NV3 cũng làm các đường dẫn chia sẻ trong `server/http.rs`: tạo link
 
 | Xong | Hàm | Việc cần làm |
 |---|---|---|
-| ☐ | `generate_keypair` | Cặp khóa X25519 |
-| ☐ | `derive_session_key` | DH rồi HKDF với `context` làm `info`; từ chối kết quả DH toàn 0 |
-| ☐ | `fingerprint` | Dấu vân tay ổn định, in dạng hex nhóm 4 ký tự |
+| ☑ | `generate_keypair` | Cặp khóa X25519 |
+| ☑ | `derive_session_key` | DH rồi HKDF với `context` làm `info`; từ chối kết quả DH toàn 0 |
+| ☑ | `fingerprint` | Dấu vân tay ổn định, in dạng hex nhóm 4 ký tự |
 
 NV4 cũng làm các đường dẫn `/keys` và `/envelopes` trong `server/http.rs` và lệnh `send`, `inbox` phía client (phối hợp NV5).
 
@@ -128,13 +128,13 @@ NV4 cũng làm các đường dẫn `/keys` và `/envelopes` trong `server/http.
 
 | Xong | Việc cần làm |
 |---|---|
-| ☐ | Đọc tham số, tách lệnh con (danh sách lệnh ở đầu tệp `client/mod.rs`) |
-| ☐ | `register`, `login`: lấy salt, dẫn xuất khóa, chỉ gửi `login_secret`; lưu token vào tệp phiên |
-| ☐ | `upload`, `download`: mã hóa/giải mã ở client, bọc/gỡ bọc khóa bằng `master_key` |
-| ☐ | `list`, `delete` |
-| ☐ | `share`, `open`, `unshare` |
+| ☑ | Đọc tham số, tách lệnh con (danh sách lệnh ở đầu tệp `client/mod.rs`) |
+| ☑ | `register`, `login`: lấy salt, dẫn xuất khóa, chỉ gửi `login_secret`; lưu token vào tệp phiên |
+| ☑ | `upload`, `download`: mã hóa/giải mã ở client, bọc/gỡ bọc khóa bằng `master_key` |
+| ☑ | `list`, `delete` |
+| ☑ | `share`, `open`, `unshare` |
 | ☐ | `send`, `inbox` (E2E), có in dấu vân tay để người dùng đối chiếu |
-| ☐ | `master_key` chỉ nằm trong bộ nhớ, xóa bằng `zeroize` khi thoát |
+| ☑ | `master_key` chỉ nằm trong bộ nhớ, xóa bằng `zeroize` khi thoát |
 
 Giao diện của đồ án là **CLI** (đã chốt, xem mục 12). Giao diện đồ họa hoặc web chỉ làm thêm khi mọi nhiệm vụ đã xong.
 
@@ -195,7 +195,8 @@ Mỗi người ghi lại phiên bản máy mình vào bảng này; báo cáo ph�
 | `base64` | 0.23.1 | Mã hóa khóa và token trong URL | |
 | `serde`, `serde_json` | 1.0.230, 1.0.157 | Định dạng gửi nhận và lưu trữ | |
 | `httparse` | 1.10.1 | Phân tích dòng yêu cầu và header HTTP ở server; server tự đọc socket bằng `std::net` (NV2) | Thay `tiny_http` 0.12.0: thư viện này làm sập server khi client khai `Content-Length` rất lớn và không có thời gian chờ đọc (review PR #22). `httparse` là bộ phân tích của `hyper`, đã có sẵn trong `Cargo.lock` qua `ureq` |
-| `ureq` | 3.6.0 | Client HTTP đồng bộ (NV5) | |
+| `ureq` | 3.6.0 (`default-features = false`) | Client HTTP đồng bộ (NV5) | Tắt TLS vì client chỉ gọi `http://`; nhờ vậy không kéo theo `aws-lc-sys` (cần trình biên dịch C, issue #20) |
+| `rpassword` | 7.5.5 | Nhập mật khẩu không hiện ra màn hình (NV5) | |
 
 Trước khi nộp, đối chiếu bảng này với `Cargo.lock`.
 
@@ -247,17 +248,17 @@ Kênh liên lạc: (?)
 
 ## 9. Theo dõi tiến độ
 
-Cập nhật ngày 20/12/2026. Phiên bản dùng: Rust 1.96.0.
+Cập nhật ngày 23/12/2026. Phiên bản dùng: Rust 1.96.0.
 
 | Mã | Trạng thái | Ngày xong | Ghi chú |
 |---|---|---|---|
 | NV1 | Xong | 20/12 | PR #18 đã vào `main`, Cường kiểm chéo |
-| NV2 | Xong | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 27/27. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian đọc, gửi và đọc bỏ sau khi trả lời; mỗi kết nối một luồng; mỗi IP tối đa 16 kết nối), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, mỗi IP mỗi phút tối đa 10 lần đăng ký/đăng nhập sai và 60 lần tính cả đăng nhập đúng; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4; Argon2 ở bản debug được bật tối ưu. Đường dẫn NV3 (`/notes/{id}/share`, `/shares/{token}`, `/s/{token}`) và NV4 (`/keys`, `/envelopes`) trong `server/http.rs` đang trả 501 chờ NV3, NV4 viết; kho đã có sẵn hàm cho các đường dẫn này |
-| NV3 | Đang làm | | PR #23 (hàm thuần) đã vào `main`; PR #27 (route HTTP, `require_auth`) đã được Nhi duyệt, chờ merge |
-| NV4 | Đang làm | | PR #19 (hàm thuần) đã vào `main`; PR #26 (khóa phiên có xác thực người gửi) đã được Phát duyệt, chờ merge; `/keys`, `/envelopes` nằm ở nhánh `Nhi-nv4-p2`, chưa mở PR |
-| NV5 | Đang làm | | Xong đăng ký, đăng nhập, tải lên, liệt kê, tải về, xóa (PR #25, Cường đã duyệt); chia sẻ chờ NV3; `send`, `inbox` chờ NV4 |
+| NV2 | Xong | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 27/27. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian đọc, gửi và đọc bỏ sau khi trả lời; mỗi kết nối một luồng; mỗi IP tối đa 16 kết nối), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, mỗi IP mỗi phút tối đa 10 lần đăng ký/đăng nhập sai và 60 lần tính cả đăng nhập đúng; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4; Argon2 ở bản debug được bật tối ưu. Đường dẫn NV4 (`/keys`, `/envelopes`) trong `server/http.rs` trả 501 cho tới khi nhánh `Nhi-nv4-p2` vào `main` |
+| NV3 | Xong | 21/12 | PR #23 (hàm thuần) và PR #27 (route HTTP, `require_auth`) đã vào `main`, Nhi kiểm chéo |
+| NV4 | Đang làm | | PR #19 (hàm thuần) và PR #26 (khóa phiên có xác thực người gửi) đã vào `main`; `/keys`, `/envelopes` nằm ở nhánh `Nhi-nv4-p2`, chưa mở PR |
+| NV5 | Đang làm | | PR #25: đăng ký, đăng nhập, tải lên, liệt kê, tải về, xóa, chia sẻ, mở link, hủy chia sẻ; `client_test` chạy client thật với server thật. `send`, `inbox` chờ `Nhi-nv4-p2` |
 | NV6 | Chưa bắt đầu | | |
-| NV7 | Khung LaTeX đã dựng (lấy từ Lab 01), chưa viết nội dung | | **Chưa dịch ra PDF được lần nào**: MiKTeX trên máy dựng khung thiếu `extsizes`, `geometry`, `babel-vietnamese` và không tải được gói (không kết nối `api2.miktex.org`). Mới kiểm tra tĩnh: ngoặc cân bằng, `\input`, `\cite`, `\ref` đều khớp. Người đầu tiên dịch (người có máy đã chạy được Lab 01) cần dịch thử và sửa lỗi nếu có, hoặc dùng Overleaf |
+| NV7 | Mục 2 có bản nháp (nhánh `report-2`); các mục khác chưa viết | | **Chưa dịch ra PDF được lần nào**: MiKTeX trên máy dựng khung thiếu `extsizes`, `geometry`, `babel-vietnamese` và không tải được gói (không kết nối `api2.miktex.org`). Mới kiểm tra tĩnh: ngoặc cân bằng, `\input`, `\cite`, `\ref` đều khớp. Người đầu tiên dịch (người có máy đã chạy được Lab 01) cần dịch thử và sửa lỗi nếu có, hoặc dùng Overleaf |
 
 ## 10. Rủi ro và phương án xử lý
 

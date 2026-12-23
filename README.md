@@ -20,7 +20,7 @@ Hệ thống client–server nhỏ để lưu và chia sẻ ghi chú, viết b�
 
 ## Tiến độ
 
-Đang phát triển. Hạn nộp 30/12/2026, hạn hoàn thành nội bộ 28/12/2026. Khung mã đã dịch được và có sẵn 32 test, các hàm đang được cài dần. Test của hàm chưa cài in dòng `CHUA CAI` thay vì báo đạt. Phân công và kế hoạch chi tiết xem [PhanCongCongViec.md](PhanCongCongViec.md).
+Đang phát triển. Hạn nộp 30/12/2026, hạn hoàn thành nội bộ 28/12/2026. Đã xong mã hóa lõi, xác thực, server, link tạm thời và client cho các phần đó; còn chia sẻ đầu-cuối qua client (`send`, `inbox`), kiểm thử tổng và báo cáo. Phân công và kế hoạch chi tiết xem [PhanCongCongViec.md](PhanCongCongViec.md).
 
 ## Cấu trúc kho
 

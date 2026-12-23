@@ -32,11 +32,14 @@ use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
 use crate::crypto::{aead, kdf, keywrap};
+use crate::server::http::MAX_BODY_BYTES;
 use crate::{not_implemented, share, Error, Key, Result};
 
 const DEFAULT_SERVER: &str = "http://127.0.0.1:8080";
 const DEFAULT_SESSION: &str = "client.session";
 const MAX_RESPONSE_BYTES: u64 = 48 * 1024 * 1024;
+/// Tep goc lon nhat tai len duoc: base64 lam du lieu dai them 4/3, chua 4 KiB cho phan con lai.
+const MAX_FILE_BYTES: u64 = (MAX_BODY_BYTES / 4 * 3 - 4096) as u64;
 
 const USAGE: &str = "cach dung:
   client register <user>
@@ -95,14 +98,22 @@ fn register(user: &str) -> Result<String> {
 
 fn login(user: &str) -> Result<String> {
     check_username(user)?;
-    authenticate(&server_url(), user)?;
-    Ok(format!("da dang nhap {user} (phien 15 phut)"))
+    let login = authenticate(&server_url(), user)?;
+    Ok(format!(
+        "da dang nhap {user} (phien {} phut)",
+        login.expires_in / 60
+    ))
 }
 
 fn upload(path: &str, name: Option<&str>) -> Result<String> {
-    let data = Zeroizing::new(
-        std::fs::read(path).map_err(|e| Error::Invalid(format!("khong doc duoc {path}: {e}")))?,
-    );
+    let unreadable = |e: std::io::Error| Error::Invalid(format!("khong doc duoc {path}: {e}"));
+    let size = std::fs::metadata(path).map_err(unreadable)?.len();
+    if size > MAX_FILE_BYTES {
+        return Err(Error::Invalid(format!(
+            "tep qua lon: {size} byte, toi da {MAX_FILE_BYTES} byte"
+        )));
+    }
+    let data = Zeroizing::new(std::fs::read(path).map_err(unreadable)?);
     let name = match name {
         Some(n) => n.to_string(),
         None => std::path::Path::new(path)
@@ -134,7 +145,7 @@ fn list() -> Result<String> {
     for n in array(&notes, "notes")? {
         out.push_str(&format!(
             "\n  {}  {} byte  {}",
-            text(n, "id")?,
+            printable(text(n, "id")?),
             n["size"],
             printable(text(n, "name")?)
         ));
@@ -143,8 +154,8 @@ fn list() -> Result<String> {
     for s in array(&shares, "shares")? {
         out.push_str(&format!(
             "\n  {}  ghi chu {}  het han {}  luot {}/{}",
-            text(s, "token")?,
-            text(s, "note_id")?,
+            printable(text(s, "token")?),
+            printable(text(s, "note_id")?),
             s["expires_at"],
             s["views"],
             s["max_views"]
@@ -215,7 +226,7 @@ fn parse_share_options(mut args: &[&str]) -> Result<ShareOptions> {
 }
 
 // Hop dong voi NV3 (server): POST /notes/{id}/share
-// {ttl_secs, max_views, require_login} -> {token}.
+// {ttl_secs, max_views, require_auth} -> {token, expires_at}.
 fn create_share(id: &str, options: ShareOptions) -> Result<String> {
     check_id(id)?;
     let (session, master_key) = unlock()?;
@@ -228,13 +239,13 @@ fn create_share(id: &str, options: ShareOptions) -> Result<String> {
     let body = json!({
         "ttl_secs": options.ttl,
         "max_views": options.max_views,
-        "require_login": options.require_login,
+        "require_auth": options.require_login,
     });
     let created = session.request("POST", &format!("/notes/{id}/share"), Some(body))?;
     share::build_url(&session.server, text(&created, "token")?, &note_key)
 }
 
-// Hop dong voi NV3 (server): GET /s/{token} -> {note_id, blob}; 401 neu link can dang nhap.
+// Hop dong voi NV3 (server): GET /s/{token} -> {note_id, name, blob}; 401 neu link can dang nhap.
 fn open(url: &str, out: &str) -> Result<String> {
     let (token, key) = share::parse_url(url)?;
     let note_key = Zeroizing::new(key);
@@ -299,9 +310,12 @@ impl Session {
         // Tep phien chua token: tren Unix chi chu so huu duoc doc.
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        open.open(session_path())
-            .and_then(|mut f| f.write_all(text.as_bytes()))
-            .map_err(fail)
+        let mut file = open.open(session_path()).map_err(fail)?;
+        // `mode` chi co tac dung khi tao tep moi; tep cu phai dat lai quyen.
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .map_err(fail)?;
+        file.write_all(text.as_bytes()).map_err(fail)
     }
 
     fn request(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value> {
@@ -309,9 +323,15 @@ impl Session {
     }
 }
 
+struct Login {
+    session: Session,
+    master_key: Zeroizing<Key>,
+    expires_in: u64,
+}
+
 /// Hoi mat khau, dang nhap (kiem tra mat khau va lam moi token), tra ve master_key.
 /// Dang nhap truoc de mat khau go sai khong tao ra ghi chu boc bang khoa sai.
-fn authenticate(server: &str, user: &str) -> Result<(Session, Zeroizing<Key>)> {
+fn authenticate(server: &str, user: &str) -> Result<Login> {
     let password = read_password(&format!("Mat khau cua {user}: "))?;
     let salt = request(server, "GET", &format!("/salt?user={user}"), None, None)?;
     let (login_secret, master_key) = derive(&password, &bytes(&salt, "kdf_salt")?)?;
@@ -323,12 +343,19 @@ fn authenticate(server: &str, user: &str) -> Result<(Session, Zeroizing<Key>)> {
         token: text(&reply, "token")?.to_string(),
     };
     session.save()?;
-    Ok((session, master_key))
+    Ok(Login {
+        session,
+        master_key,
+        expires_in: reply["expires_in"]
+            .as_u64()
+            .ok_or_else(|| missing("expires_in"))?,
+    })
 }
 
 fn unlock() -> Result<(Session, Zeroizing<Key>)> {
     let session = Session::load()?;
-    authenticate(&session.server, &session.username)
+    let login = authenticate(&session.server, &session.username)?;
+    Ok((login.session, login.master_key))
 }
 
 fn derive(password: &str, salt: &[u8]) -> Result<(Zeroizing<Key>, Zeroizing<Key>)> {
@@ -373,6 +400,12 @@ fn request(
     token: Option<&str>,
     body: Option<Value>,
 ) -> Result<Value> {
+    if !server.starts_with("http://") {
+        return Err(Error::Invalid(format!(
+            "dia chi server phai bat dau bang http:// (chua ho tro HTTPS): {}",
+            printable(server)
+        )));
+    }
     let net = |e: ureq::Error| Error::Invalid(format!("khong goi duoc server {server}: {e}"));
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
