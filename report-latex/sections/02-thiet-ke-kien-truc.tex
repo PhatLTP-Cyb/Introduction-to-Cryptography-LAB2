@@ -4,8 +4,8 @@
 % Đề 2.2: "Mô tả kiến trúc hệ thống, mục đích thiết kế, các thành phần chính và công nghệ sử dụng.
 %          Cần bao gồm TÊN VÀ PHIÊN BẢN của các thư viện và công cụ được sử dụng...
 %          Mô tả cần kèm sơ đồ thiết kế, sơ đồ luồng hoạt động, KHÔNG thêm các đoạn mã nguồn vào báo cáo."
-% Bản nháp ngày 20/12/2026: mô tả THIẾT KẾ. Link tạm thời (server) và chia sẻ đầu-cuối
-% (server, client) chưa cài xong; các chỗ đó có dòng "% KIEM CHUNG", đối chiếu lại trước khi nộp.
+% Đã đối chiếu với mã ngày 23/12/2026. Chia sẻ đầu-cuối đối chiếu với PR #28 (chưa vào main):
+% xem lại dòng "% KIEM CHUNG" trước khi nộp.
 % ============================================================
 
 \section{Thiết kế và kiến trúc}
@@ -81,7 +81,7 @@ Bảng~\ref{tab:du-lieu} tóm tắt dữ liệu máy chủ được và không �
 Tên đăng nhập, salt dẫn xuất khóa, hash của mã đăng nhập & Mật khẩu gốc, khóa chủ \\
 Bản mã của ghi chú, khóa ghi chú đã bọc & Nội dung ghi chú, khóa ghi chú ở dạng rõ \\
 Tên tệp, kích thước, thời điểm, ai chia sẻ cho ai & Phần khóa nằm sau dấu \# của link \\
-Khóa công khai X25519 & Khóa phiên \\
+Khóa công khai X25519, khóa bí mật X25519 đã bọc & Khóa bí mật X25519 ở dạng rõ, khóa phiên \\
 \bottomrule
 \end{tabular}
 \caption{Phân chia dữ liệu theo ranh giới tin cậy.}
@@ -95,7 +95,6 @@ Máy chủ vẫn biết siêu dữ liệu (tên tệp, kích thước, thời đ
 \subsubsection{Đăng ký và đăng nhập}
 
 Mật khẩu được đưa qua Argon2id~\cite{rfc9106} (64~MiB, 3 vòng, 4 luồng), sau đó HKDF~\cite{rfc5869} tách thành mã đăng nhập và khóa chủ bằng hai nhãn khác nhau. Máy chủ băm mã đăng nhập thêm một lần bằng Argon2id (19~MiB, 2 vòng) với salt riêng và pepper~\cite{owasp-passwords}. Với tên không tồn tại, máy chủ trả về salt giả cố định theo tên. Phiên làm việc dùng JWT~\cite{rfc7519} ký HS256, hạn 15 phút.
-% KIEM CHUNG: tham số Argon2id phía server và hạn token, đối chiếu PR NV2 sau khi vào main.
 
 \begin{figure}[!htbp]
 \centering
@@ -145,7 +144,7 @@ Ghi chú được mã hóa bằng AES-256-GCM~\cite{nist80038d,rfc5116} với no
 \subsubsection{Chia sẻ bằng link tạm thời}
 
 Chủ ghi chú xin máy chủ tạo một bản ghi chia sẻ gồm hạn dùng, số lượt tối đa và yêu cầu đăng nhập (tùy chọn). Máy chủ trả về token ngẫu nhiên 128 bit. Khóa ghi chú được đặt sau dấu \# của link; phần này không được gửi lên máy chủ, nên máy chủ thực thi được hạn dùng mà vẫn không đọc được ghi chú (Hình~\ref{fig:luong-link}).
-% KIEM CHUNG: route chia sẻ và tùy chọn đăng nhập chưa cài; đối chiếu với NV3.
+Nếu link yêu cầu đăng nhập, máy chủ kiểm tra token phiên của người mở trước, nên người chưa đăng nhập không làm tốn lượt truy cập.
 
 \begin{figure}[!htbp]
 \centering
@@ -172,9 +171,8 @@ Chủ ghi chú xin máy chủ tạo một bản ghi chia sẻ gồm hạn dùng,
 
 \subsubsection{Chia sẻ đầu-cuối giữa hai người dùng}
 
-Mỗi người dùng có một cặp khóa X25519~\cite{rfc7748} dài hạn; khóa công khai được lưu trên máy chủ. Người gửi sinh một cặp khóa tạm, thực hiện trao đổi Diffie--Hellman~\cite{diffie1976new} với khóa công khai của người nhận, rồi dùng HKDF tạo khóa phiên gắn với mã ghi chú, tên người gửi và tên người nhận. Khóa công khai bậc thấp bị từ chối. Khóa tạm và khóa phiên được xóa sau khi dùng (Hình~\ref{fig:luong-e2e}).
-% KIEM CHUNG: nơi lưu khóa bí mật dài hạn (đề xuất: trên server, bọc bằng khóa chủ) và xác thực
-% người gửi đang do NV4 làm; cập nhật đoạn này và sơ đồ sau khi vào main.
+Mỗi người dùng có một cặp khóa X25519~\cite{rfc7748} dài hạn; khóa công khai được lưu trên máy chủ. Người gửi sinh một cặp khóa tạm, thực hiện trao đổi Diffie--Hellman~\cite{diffie1976new} với khóa công khai của người nhận, rồi dùng HKDF tạo khóa phiên gắn với mã ghi chú, tên người gửi và tên người nhận. Khóa phiên kết hợp thêm một trao đổi giữa khóa dài hạn của người gửi và của người nhận, nên người nhận kiểm tra được ai đã gửi. Khóa bí mật dài hạn được bọc bằng khóa chủ trước khi lưu trên máy chủ, nhờ đó người dùng đăng nhập từ máy khác vẫn đọc được ghi chú đã nhận. Khóa công khai bậc thấp bị từ chối. Khóa tạm và khóa phiên được xóa sau khi dùng (Hình~\ref{fig:luong-e2e}).
+% KIEM CHUNG: đối chiếu lại đoạn này và sơ đồ khi PR #28 vào main.
 
 \begin{figure}[!htbp]
 \centering
@@ -197,13 +195,13 @@ Mỗi người dùng có một cặp khóa X25519~\cite{rfc7748} dài hạn; kh�
 \label{fig:luong-e2e}
 \end{figure}
 
-Trao đổi Diffie--Hellman không tự xác thực hai bên: máy chủ không tin cậy có thể thay khóa công khai của người nhận bằng khóa của nó. Để giảm nhẹ, hệ thống hiển thị dấu vân tay khóa để hai người đối chiếu qua một kênh khác.
+Trao đổi Diffie--Hellman không tự xác thực hai bên: máy chủ không tin cậy có thể thay khóa công khai của người nhận bằng khóa của nó. Để giảm nhẹ, client hiển thị dấu vân tay khóa của người nhận và chỉ gửi sau khi người gửi xác nhận đã đối chiếu qua một kênh khác. Việc xác thực người gửi cũng chỉ có giá trị khi người nhận đã đối chiếu dấu vân tay của người gửi.
 
 \subsection{Công nghệ sử dụng}
 
 Nhóm chọn Rust vì ngôn ngữ kiểm soát an toàn bộ nhớ ngay khi biên dịch, cho phép xóa khóa khỏi bộ nhớ một cách chủ động và có bộ thư viện mật mã tách theo từng gói. Hệ thống không tự cài đặt thuật toán mật mã nào. Bảng~\ref{tab:thu-vien} liệt kê công cụ và thư viện.
 
-% KIEM CHUNG: đối chiếu phiên bản với Cargo.lock của bản nộp; rpassword nằm ở PR NV5.
+% KIEM CHUNG: đối chiếu phiên bản với Cargo.lock của bản nộp (lần gần nhất: 23/12/2026, khớp).
 \begin{table}[!htbp]
 \centering
 \small
@@ -216,11 +214,11 @@ aes-gcm & 0.11.1 & Mã hóa và xác thực AES-256-GCM \cite{nist80038d,rfc5116
 argon2 & 0.6.0 & Dẫn xuất khóa và băm mật khẩu \cite{rfc9106} \\
 hkdf, sha2 & 0.13.0, 0.11.3 & Tách khóa, khóa phiên, dấu vân tay \cite{rfc5869} \\
 x25519-dalek & 3.0.0 & Trao đổi khóa \cite{rfc7748} \\
-jsonwebtoken & 12.0.0 & Cấp và kiểm tra JWT \cite{rfc7519} \\
+jsonwebtoken & 12.0.0 & Cấp và kiểm tra JWT, chỉ dùng HS256, phần mật mã viết bằng Rust (\texttt{rust\_crypto}) \cite{rfc7519} \\
 zeroize & 1.9.2 & Xóa khóa khỏi bộ nhớ \\
 getrandom & 0.4.4 & Sinh số ngẫu nhiên từ hệ điều hành \\
 httparse & 1.10.1 & Phân tích yêu cầu HTTP ở máy chủ \\
-ureq & 3.6.0 & Client HTTP \\
+ureq & 3.6.0 & Client HTTP, đã tắt TLS \\
 rpassword & 7.5.5 & Nhập mật khẩu không hiện ra màn hình \\
 serde, serde\_json & 1.0.230, 1.0.157 & Đọc và ghi dữ liệu JSON \\
 base64 & 0.23.1 & Mã hóa dữ liệu nhị phân thành văn bản \\
