@@ -481,6 +481,8 @@ struct ShareRow {
     max_views: Option<u32>,
     views: u32,
     revoked: bool,
+    #[serde(default)]
+    require_auth: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -550,6 +552,7 @@ impl DataFile {
                     max_views: r.max_views,
                     views: r.views,
                     revoked: r.revoked,
+                    require_auth: r.require_auth,
                 })
                 .collect(),
             public_keys: sorted(&s.public_keys)
@@ -624,6 +627,7 @@ impl DataFile {
                 max_views: r.max_views,
                 views: r.views,
                 revoked: r.revoked,
+                require_auth: r.require_auth,
             };
             s.shares.insert(rec.token.clone(), rec);
         }

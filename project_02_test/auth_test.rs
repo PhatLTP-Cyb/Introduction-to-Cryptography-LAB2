@@ -309,6 +309,7 @@ mod store_tests {
             max_views,
             views: 0,
             revoked: false,
+            require_auth: false,
         }
     }
 
