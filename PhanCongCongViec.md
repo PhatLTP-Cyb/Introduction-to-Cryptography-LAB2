@@ -133,7 +133,7 @@ NV4 cũng làm các đường dẫn `/keys` và `/envelopes` trong `server/http.
 | ☑ | `upload`, `download`: mã hóa/giải mã ở client, bọc/gỡ bọc khóa bằng `master_key` |
 | ☑ | `list`, `delete` |
 | ☑ | `share`, `open`, `unshare` |
-| ☐ | `send`, `inbox` (E2E), có in dấu vân tay để người dùng đối chiếu |
+| ☑ | `send`, `inbox` (E2E), có in dấu vân tay để người dùng đối chiếu |
 | ☑ | `master_key` chỉ nằm trong bộ nhớ, xóa bằng `zeroize` khi thoát |
 
 Giao diện của đồ án là **CLI** (đã chốt, xem mục 12). Giao diện đồ họa hoặc web chỉ làm thêm khi mọi nhiệm vụ đã xong.
@@ -256,7 +256,7 @@ Cập nhật ngày 23/12/2026. Phiên bản dùng: Rust 1.96.0.
 | NV2 | Xong | 20/12 | 18 hàm đã cài; `NOTES_STRICT=1 cargo test --test auth_test` đạt 27/27. Ngày 20/12 sửa theo review PR #22: bỏ `tiny_http`, server tự đọc socket (giới hạn header, thân, thời gian đọc, gửi và đọc bỏ sau khi trả lời; mỗi kết nối một luồng; mỗi IP tối đa 16 kết nối), chuẩn hóa đường dẫn, che token trong log, link đã dọn vẫn trả 410 trong 24 giờ, lưu tệp lỗi thì hoàn tác, mỗi IP mỗi phút tối đa 10 lần đăng ký/đăng nhập sai và 60 lần tính cả đăng nhập đúng; thêm chỗ lưu khóa bí mật X25519 đã bọc cho NV4; Argon2 ở bản debug được bật tối ưu. Đường dẫn NV4 (`/keys`, `/envelopes`) trong `server/http.rs` trả 501 cho tới khi nhánh `Nhi-nv4-p2` vào `main` |
 | NV3 | Xong | 21/12 | PR #23 (hàm thuần) và PR #27 (route HTTP, `require_auth`) đã vào `main`, Nhi kiểm chéo |
 | NV4 | Đang làm | | PR #19 (hàm thuần) và PR #26 (khóa phiên có xác thực người gửi) đã vào `main`; `/keys`, `/envelopes` nằm ở nhánh `Nhi-nv4-p2`, chưa mở PR |
-| NV5 | Đang làm | | PR #25: đăng ký, đăng nhập, tải lên, liệt kê, tải về, xóa, chia sẻ, mở link, hủy chia sẻ; `client_test` chạy client thật với server thật. `send`, `inbox` chờ `Nhi-nv4-p2` |
+| NV5 | Đang làm | | PR #25: đăng ký, đăng nhập, tải lên, liệt kê, tải về, xóa, chia sẻ, mở link, hủy chia sẻ; `client_test` chạy client thật với server thật. `send`, `inbox` đã viết ở nhánh `Phat-nv5-e2e`, chờ `Nhi-nv4-p2` vào `main` |
 | NV6 | Chưa bắt đầu | | |
 | NV7 | Mục 2 có bản nháp (nhánh `report-2`); các mục khác chưa viết | | **Chưa dịch ra PDF được lần nào**: MiKTeX trên máy dựng khung thiếu `extsizes`, `geometry`, `babel-vietnamese` và không tải được gói (không kết nối `api2.miktex.org`). Mới kiểm tra tĩnh: ngoặc cân bằng, `\input`, `\cite`, `\ref` đều khớp. Người đầu tiên dịch (người có máy đã chạy được Lab 01) cần dịch thử và sửa lỗi nếu có, hoặc dùng Overleaf |
 
