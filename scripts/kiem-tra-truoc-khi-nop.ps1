@@ -44,11 +44,18 @@ Verify-Tree $root "nguon"
 $stage = Join-Path $env:TEMP "nop_stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
-foreach ($d in "project_02_source", "project_02_test", "project_02_report") {
-    robocopy (Join-Path $root $d) (Join-Path $stage $d) /E /XD target .git /NFL /NDL /NJH /NJS /NP | Out-Null
-    Check ($LASTEXITCODE -lt 8) "sao chep $d"
+$tracked = @(git -C $root ls-files -- project_02_source project_02_test project_02_report)
+Check ($tracked.Count -gt 0) "git ls-files co tep de dong goi ($($tracked.Count) tep)"
+foreach ($rel in $tracked) {
+    $dst = Join-Path $stage $rel
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+    Copy-Item (Join-Path $root $rel) $dst -Force
 }
-$pdf = Get-ChildItem (Join-Path $stage "project_02_report") -Filter *.pdf -ErrorAction SilentlyContinue
+$repDir = Join-Path $root "project_02_report"
+New-Item -ItemType Directory -Force -Path (Join-Path $stage "project_02_report") | Out-Null
+$pdfSrc = @(Get-ChildItem $repDir -Filter *.pdf -ErrorAction SilentlyContinue)
+foreach ($p in $pdfSrc) { Copy-Item $p.FullName (Join-Path $stage "project_02_report\$($p.Name)") -Force }
+$pdf = $pdfSrc
 Check ($pdf.Count -ge 1) "project_02_report co file PDF bao cao"
 
 $zipName = if ($Mssv) { "$Mssv.zip" } else { "kiem-tra.zip" }
@@ -70,6 +77,23 @@ $names = $za.Entries | ForEach-Object { $_.FullName }
 $za.Dispose()
 Check (-not ($names | Where-Object { $_ -match '(^|/)target/' })) "zip khong chua target/"
 Check (-not ($names | Where-Object { $_ -match '(^|/)\.git(/|$)' })) "zip khong chua .git"
+Check (-not ($names | Where-Object { $_ -match '(^|/)(\.env|[^/]*\.session|server-data\.json(\.tmp)?)$|(^|/)notes-data/' })) "zip khong chua du lieu chay thu, tep phien, .env"
+$odd = @($names | Where-Object { $_ -match "\.json$" -and $_ -notmatch "(^|/)Cargo\." }); if ($odd.Count -gt 0) { "[LUU Y] zip co tep .json, kiem tra khong phai du lieu chay thu: " + ($odd -join ";") }
+$allowed = @($tracked) + @($pdfSrc | ForEach-Object { "project_02_report/" + $_.Name })
+$extra = @($names | Where-Object { $allowed -notcontains $_ })
+Check ($extra.Count -eq 0) "moi tep trong zip deu nam trong git hoac la PDF bao cao$(if ($extra.Count) { ' - LA: ' + ($extra -join ';') })"
+$secrets = @($env:NOTES_PEPPER, $env:NOTES_JWT_SECRET) | Where-Object { $_ -and $_.Length -ge 8 }
+if ($secrets.Count -eq 0) { "[LUU Y] chua dat NOTES_PEPPER/NOTES_JWT_SECRET nen khong quet duoc gia tri bi mat that trong zip" }
+else {
+    $zs = [System.IO.Compression.ZipFile]::OpenRead($zip); $hit = New-Object System.Collections.Generic.List[string]
+    foreach ($en in $zs.Entries) {
+        $ms = New-Object System.IO.MemoryStream; $st = $en.Open(); $st.CopyTo($ms); $st.Close()
+        $txt = [System.Text.Encoding]::GetEncoding(28591).GetString($ms.ToArray())
+        foreach ($s in $secrets) { if ($txt.Contains($s)) { $hit.Add($en.FullName) } }
+    }
+    $zs.Dispose()
+    Check ($hit.Count -eq 0) "zip khong chua gia tri NOTES_PEPPER/NOTES_JWT_SECRET that$(if ($hit.Count) { ' - TAI: ' + ($hit -join ';') })"
+}
 Check ($names -contains "project_02_source/Cargo.lock") "zip co Cargo.lock"
 Check ($names -contains "project_02_source/Cargo.toml") "zip co Cargo.toml"
 foreach ($d in "project_02_source/", "project_02_test/", "project_02_report/") {
