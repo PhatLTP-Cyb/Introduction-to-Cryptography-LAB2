@@ -38,6 +38,10 @@ name = "share_http_test"
 path = "../project_02_test/share_http_test.rs"
 
 [[test]]
+name = "security_test"
+path = "../project_02_test/security_test.rs"
+
+[[test]]
 name = "client_test"
 path = "../project_02_test/client_test.rs"
 
