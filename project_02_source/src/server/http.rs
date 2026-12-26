@@ -514,14 +514,21 @@ fn route(service: &mut Service, req: &HttpRequest, segs: &[&str], now: UnixSecs)
         ("GET", ["s", token]) => open_share(service, req, token, now),
 
         // ----- NV4: khoa cong khai va phong bi E2E -----
-        // TODO(NV4): dung `store.put_public_key`, `get_public_key`, `put_wrapped_secret_key`,
-        // `get_wrapped_secret_key`, `put_envelope`, `list_envelopes`.
-        ("PUT", ["keys"])
-        | ("GET", ["keys", _])
-        | ("POST", ["envelopes"])
-        | ("GET", ["envelopes"]) => {
-            auth(service, req, now)?;
-            Err(Error::NotImplemented("http: /keys, /envelopes (NV4)").into())
+        ("PUT", ["keys"]) => {
+            let user = auth(service, req, now)?;
+            put_keys(service, &user, body)
+        }
+        ("GET", ["keys", target]) => {
+            let user = auth(service, req, now)?;
+            get_keys(service, &user, target)
+        }
+        ("POST", ["envelopes"]) => {
+            let user = auth(service, req, now)?;
+            post_envelope(service, &user, body)
+        }
+        ("GET", ["envelopes"]) => {
+            let user = auth(service, req, now)?;
+            list_envelopes(service, &user)
         }
 
         _ => Err(HttpError(404, "khong co duong dan nay".into())),
@@ -994,6 +1001,170 @@ fn open_share(service: &mut Service, req: &HttpRequest, token: &str, now: UnixSe
         200,
         json!({ "note_id": note_id, "name": name, "blob": B64.encode(&blob) }),
     ))
+}
+
+// ----- NV4: khoa cong khai va phong bi E2E -----
+
+/// Do dai khoa cong khai X25519 (byte).
+const PUBLIC_KEY_LEN: usize = 32;
+/// Do dai cua mot khoa 32 byte da boc bang `crypto::keywrap::wrap_key` (khoa bi mat tinh
+/// X25519 hoac khoa ghi chu trong phong bi): 1B phien ban + 12B nonce + 32B khoa + 16B tag
+/// = 61 byte. `crypto::keywrap::WRAPPED_KEY_LEN` la private nen khai bao lai o day.
+const WRAPPED_KEY_LEN: usize = 61;
+/// So phong bi E2E toi da cho moi cap `(sender, recipient)`.
+const MAX_ENVELOPES_PER_PAIR: usize = 32;
+/// So phong bi E2E toi da trong hop thu cua mot nguoi nhan.
+const MAX_ENVELOPES_PER_RECIPIENT: usize = 256;
+/// So byte ngau nhien cho id phong bi E2E (16 byte -> 22 ky tu base64url khong dem).
+const ENVELOPE_ID_BYTES: usize = 16;
+
+#[derive(Deserialize)]
+struct PutKeysReq {
+    public_key: String,
+    wrapped_secret_key: String,
+}
+
+#[derive(Deserialize)]
+struct PostEnvelopeReq {
+    note_id: String,
+    recipient: String,
+    ephemeral_public: String,
+    wrapped_key: String,
+}
+
+fn decode_fixed_len(
+    field: &str,
+    encoded: &str,
+    expected_len: usize,
+) -> std::result::Result<Vec<u8>, HttpError> {
+    let bytes = unb64(field, encoded)?;
+    if bytes.len() != expected_len {
+        return Err(bad(format!(
+            "truong `{field}` phai dai dung {expected_len} byte"
+        )));
+    }
+    Ok(bytes)
+}
+
+fn put_keys(service: &mut Service, user: &str, body: &[u8]) -> HttpResult {
+    let req: PutKeysReq = parse(body)?;
+    let public_key = decode_fixed_len("public_key", &req.public_key, PUBLIC_KEY_LEN)?;
+    let wrapped_secret_key = decode_fixed_len(
+        "wrapped_secret_key",
+        &req.wrapped_secret_key,
+        WRAPPED_KEY_LEN,
+    )?;
+
+    if service.store.get_public_key(user).is_ok()
+        || service.store.get_wrapped_secret_key(user).is_ok()
+    {
+        return Err(Error::Conflict.into());
+    }
+
+    service.store.put_public_key(user, public_key)?;
+    service
+        .store
+        .put_wrapped_secret_key(user, wrapped_secret_key)?;
+    Ok((201, json!({})))
+}
+
+fn get_keys(service: &Service, caller: &str, target: &str) -> HttpResult {
+    if !crate::server::valid_username(target) {
+        return Err(bad("ten nguoi dung khong hop le"));
+    }
+    let public_key = service.store.get_public_key(target)?;
+    if target == caller {
+        let wrapped_secret_key = service.store.get_wrapped_secret_key(target)?;
+        return Ok((
+            200,
+            json!({
+                "username": target,
+                "public_key": B64.encode(&public_key),
+                "wrapped_secret_key": B64.encode(&wrapped_secret_key),
+            }),
+        ));
+    }
+    Ok((
+        200,
+        json!({
+            "username": target,
+            "public_key": B64.encode(&public_key),
+        }),
+    ))
+}
+
+fn check_envelope_caps(
+    service: &Service,
+    sender: &str,
+    recipient: &str,
+) -> std::result::Result<(), HttpError> {
+    let existing = service.store.list_envelopes(recipient)?;
+    if existing.len() >= MAX_ENVELOPES_PER_RECIPIENT {
+        return Err(HttpError(429, "hop thu cua nguoi nhan da day".into()));
+    }
+    let from_sender = existing.iter().filter(|env| env.sender == sender).count();
+    if from_sender >= MAX_ENVELOPES_PER_PAIR {
+        return Err(HttpError(
+            429,
+            "da gui qua nhieu phong bi cho nguoi nay".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn generate_envelope_id() -> std::result::Result<String, HttpError> {
+    let mut raw = [0u8; ENVELOPE_ID_BYTES];
+    getrandom::fill(&mut raw).map_err(|_| HttpError(500, "khong sinh duoc id phong bi".into()))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw))
+}
+
+fn post_envelope(service: &mut Service, sender: &str, body: &[u8]) -> HttpResult {
+    let req: PostEnvelopeReq = parse(body)?;
+    if !valid_note_id(&req.note_id) {
+        return Err(bad(
+            "id ghi chu phai dai 1-64 ky tu, chi gom chu, so, '_', '-'",
+        ));
+    }
+    if !crate::server::valid_username(&req.recipient) {
+        return Err(bad("ten nguoi nhan khong hop le"));
+    }
+    if req.recipient == sender {
+        return Err(bad("khong the gui phong bi cho chinh minh"));
+    }
+    let ephemeral_public =
+        decode_fixed_len("ephemeral_public", &req.ephemeral_public, PUBLIC_KEY_LEN)?;
+    let wrapped_key = decode_fixed_len("wrapped_key", &req.wrapped_key, WRAPPED_KEY_LEN)?;
+
+    check_envelope_caps(service, sender, &req.recipient)?;
+    let id = generate_envelope_id()?;
+
+    service.store.put_envelope(crate::server::store::Envelope {
+        id: id.clone(),
+        note_id: req.note_id,
+        sender: sender.to_string(),
+        recipient: req.recipient,
+        ephemeral_public,
+        wrapped_key,
+    })?;
+    Ok((201, json!({ "id": id })))
+}
+
+fn list_envelopes(service: &Service, recipient: &str) -> HttpResult {
+    let envelopes: Vec<Value> = service
+        .store
+        .list_envelopes(recipient)?
+        .into_iter()
+        .map(|env| {
+            json!({
+                "id": env.id,
+                "note_id": env.note_id,
+                "sender": env.sender,
+                "ephemeral_public": B64.encode(&env.ephemeral_public),
+                "wrapped_key": B64.encode(&env.wrapped_key),
+            })
+        })
+        .collect();
+    Ok((200, json!({ "envelopes": envelopes })))
 }
 
 #[cfg(test)]

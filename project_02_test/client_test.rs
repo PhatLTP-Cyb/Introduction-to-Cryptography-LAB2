@@ -147,3 +147,54 @@ fn oversized_file_and_https_are_rejected_with_a_clear_message() {
     let err = w.run("alice", "", &["open", &url, "x.txt"]).unwrap_err();
     assert!(err.contains("HTTPS"), "{err}");
 }
+
+/// Id phong bi dau tien trong hop thu cua `user`.
+fn first_envelope(w: &World, user: &str) -> String {
+    let list = w.run(user, "", &["inbox"]).unwrap();
+    let line = list.lines().nth(1).expect("hop thu rong");
+    line.split_whitespace().next().unwrap().to_string()
+}
+
+#[test]
+fn send_and_receive_end_to_end() {
+    let w = World::new("e2e");
+    for user in ["alice", "bob", "eve"] {
+        w.join(user);
+    }
+    let id = w.upload("alice");
+    let args = ["send", &id, "--to", "bob"];
+    // Khong xac nhan dau van tay thi khong gui.
+    for answer in ["", "k\n"] {
+        let stdin = format!("{PASSWORD}\n{answer}");
+        assert!(w.run("alice", &stdin, &args).is_err());
+    }
+    assert_eq!(w.run("bob", "", &["inbox"]).unwrap().lines().count(), 1);
+
+    w.run("alice", &format!("{PASSWORD}\nc\n"), &args).unwrap();
+    let envelope = first_envelope(&w, "bob");
+    let out = w.unlock("bob", &["inbox", &envelope, "bob.txt"]).unwrap();
+    assert_eq!(w.read("bob.txt"), SECRET_TEXT);
+
+    // Dau van tay nguoi gui Bob thay trung voi dau van tay Alice thay khi dang nhap.
+    let login = w.unlock("alice", &["login", "alice"]).unwrap();
+    let mine = login.rsplit(": ").next().unwrap();
+    assert!(out.contains(mine), "{out}\n{login}");
+
+    // Eve khong thay phong bi, khong mo duoc, khong tai duoc ghi chu.
+    assert_eq!(w.run("eve", "", &["inbox"]).unwrap().lines().count(), 1);
+    assert!(w.unlock("eve", &["inbox", &envelope, "eve.txt"]).is_err());
+    assert!(w.unlock("eve", &["download", &id, "eve.txt"]).is_err());
+    assert!(!w.dir.join("eve.txt").exists());
+}
+
+#[test]
+fn send_rejects_self_unknown_user_and_foreign_note() {
+    let w = World::new("e2e_bad");
+    w.join("alice");
+    w.join("bob");
+    let id = w.upload("alice");
+    let yes = format!("{PASSWORD}\nc\n");
+    for (user, to) in [("alice", "alice"), ("alice", "khong-co"), ("bob", "alice")] {
+        assert!(w.run(user, &yes, &["send", &id, "--to", to]).is_err());
+    }
+}

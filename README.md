@@ -20,7 +20,7 @@ Hệ thống client–server nhỏ để lưu và chia sẻ ghi chú, viết b�
 
 ## Tiến độ
 
-Đang phát triển. Hạn nộp 30/12/2026, hạn hoàn thành nội bộ 28/12/2026. Đã xong mã hóa lõi, xác thực, server, link tạm thời và client cho các phần đó; còn chia sẻ đầu-cuối qua client (`send`, `inbox`), kiểm thử tổng và báo cáo. Phân công và kế hoạch chi tiết xem [PhanCongCongViec.md](PhanCongCongViec.md).
+Đang phát triển. Hạn nộp 30/12/2026, hạn hoàn thành nội bộ 28/12/2026. Đã xong phần mã (mã hóa lõi, xác thực, server, link tạm thời, chia sẻ đầu-cuối, client); còn kiểm thử tổng, đóng gói và báo cáo. Phân công và kế hoạch chi tiết xem [PhanCongCongViec.md](PhanCongCongViec.md).
 
 ## Cấu trúc kho
 
@@ -99,6 +99,19 @@ cargo run --bin client -- upload ghichu.txt
 cargo run --bin client -- list
 cargo run --bin client -- share <note_id> --ttl 60 --views 2
 cargo run --bin client -- open "<url>" ra.txt        # mở link; sau 60 giây phải bị từ chối
+```
+
+Chia sẻ đầu-cuối cho người dùng khác. Người nhận phải đăng ký và đăng nhập ít nhất một lần để có khóa. Mỗi người dùng một tệp phiên riêng qua biến `NOTES_SESSION`:
+
+```powershell
+$env:NOTES_SESSION="bob.session"
+cargo run --bin client -- register bob
+cargo run --bin client -- login bob                       # in dấu vân tay khóa của bob
+$env:NOTES_SESSION="client.session"
+cargo run --bin client -- send <note_id> --to bob         # so dấu vân tay rồi gõ c để gửi
+$env:NOTES_SESSION="bob.session"
+cargo run --bin client -- inbox                           # liệt kê, lấy envelope_id
+cargo run --bin client -- inbox <envelope_id> tu-alice.txt
 ```
 
 Kiểm tra quan trọng nhất: mở tệp dữ liệu của server và xác nhận **không thấy nội dung ghi chú**.
