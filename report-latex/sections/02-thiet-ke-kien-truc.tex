@@ -1,11 +1,11 @@
 % ============================================================
 % Báo cáo mục 2: Thiết kế và kiến trúc
-% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Người viết: Lê Tấn Phát. Nguồn tham khảo nằm trong references.bib (BibTeX).
 % Đề 2.2: "Mô tả kiến trúc hệ thống, mục đích thiết kế, các thành phần chính và công nghệ sử dụng.
 %          Cần bao gồm TÊN VÀ PHIÊN BẢN của các thư viện và công cụ được sử dụng...
 %          Mô tả cần kèm sơ đồ thiết kế, sơ đồ luồng hoạt động, KHÔNG thêm các đoạn mã nguồn vào báo cáo."
-% Nguồn nội dung: TongQuan_DoAn.md mục 2, 3, 4. Hai sơ đồ dưới đây là bản nháp, sửa theo thiết kế cuối.
-% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% Đã đối chiếu với mã ngày 26/12/2026. Chia sẻ đầu-cuối đối chiếu với PR #28 (chưa vào main):
+% xem lại dòng "% KIEM CHUNG" trước khi nộp.
 % ============================================================
 
 \section{Thiết kế và kiến trúc}
@@ -13,32 +13,32 @@
 
 \subsection{Mục đích thiết kế}
 
-% TODO: 1 đoạn. Nguyên tắc xuyên suốt: ranh giới tin cậy. Máy người dùng là tin cậy,
-% server coi như có thể bị đọc. Mọi bí mật (mật khẩu, master key, khóa ghi chú) chỉ ở client.
-\todo{ai}{viết mục đích thiết kế và ranh giới tin cậy.}
+Hệ thống cho phép người dùng lưu trữ và chia sẻ ghi chú (tệp bất kỳ) qua một máy chủ mà không phải tin máy chủ đó. Thiết kế đặt ra ba mục tiêu: (i) máy chủ không đọc được nội dung ghi chú; (ii) chỉ người dùng hợp lệ mới truy cập được dữ liệu của mình; (iii) việc chia sẻ được kiểm soát theo thời hạn, số lượt và người nhận.
+
+Nguyên tắc xuyên suốt là \emph{ranh giới tin cậy}. Máy người dùng được coi là tin cậy. Máy chủ và đường truyền được coi là có thể bị đọc. Vì vậy mã hóa và giải mã chỉ diễn ra ở client; mật khẩu gốc, khóa chủ và khóa ghi chú ở dạng rõ không bao giờ được gửi đi.
 
 \subsection{Kiến trúc hệ thống}
 
-Hình~\ref{fig:kien-truc} mô tả các thành phần chính và ranh giới tin cậy giữa chúng.
+Hệ thống theo mô hình client--server, giao tiếp bằng HTTP với dữ liệu dạng JSON. Hình~\ref{fig:kien-truc} mô tả các thành phần chính và ranh giới tin cậy giữa chúng.
 
 \begin{figure}[!htbp]
 \centering
 \begin{tikzpicture}[font=\small, >=Latex,
-    box/.style={draw, rounded corners, align=center, minimum width=3.6cm, minimum height=0.9cm},
+    box/.style={draw, rounded corners, align=center, minimum width=3.8cm, minimum height=0.95cm},
     zone/.style={draw, dashed, rounded corners, inner sep=0.35cm}]
 
   % Client
   \node[box] (cli)  at (0,3.2)  {Giao diện dòng lệnh};
-  \node[box] (kdf)  at (0,1.9)  {Dẫn xuất khóa\\(Argon2id, HKDF)};
-  \node[box] (aead) at (0,0.5)  {Mã hóa tệp\\(AES-256-GCM)};
-  \node[box] (e2e)  at (0,-0.9) {Trao đổi khóa\\(X25519, HKDF)};
-  \node[box] (lnk)  at (0,-2.2) {Tạo và đọc link\\(khóa sau dấu \#)};
+  \node[box] (kdf)  at (0,1.8)  {Dẫn xuất khóa\\(Argon2id, HKDF)};
+  \node[box] (aead) at (0,0.4)  {Mã hóa, bọc khóa\\(AES-256-GCM)};
+  \node[box] (e2e)  at (0,-1.0) {Trao đổi khóa\\(X25519, HKDF)};
+  \node[box] (lnk)  at (0,-2.4) {Tạo và đọc link\\(khóa sau dấu \#)};
 
   % Server
   \node[box] (http) at (8,3.2)  {Lớp HTTP};
-  \node[box] (svc)  at (8,1.9)  {Xác thực\\(Argon2id + pepper, JWT)};
-  \node[box] (shr)  at (8,0.5)  {Quy tắc chia sẻ\\(hạn, lượt, thu hồi)};
-  \node[box] (sto)  at (8,-1.2) {Kho lưu trữ\\(bản mã, khóa đã bọc,\\hash, bản ghi chia sẻ)};
+  \node[box] (svc)  at (8,1.8)  {Xác thực\\(Argon2id + pepper, JWT)};
+  \node[box] (shr)  at (8,0.4)  {Quy tắc chia sẻ\\(hạn, lượt, thu hồi)};
+  \node[box] (sto)  at (8,-1.4) {Kho lưu trữ\\(bản mã, khóa đã bọc,\\hash, bản ghi chia sẻ)};
 
   \node[zone, fit=(cli)(kdf)(aead)(e2e)(lnk), label={[font=\small\bfseries]above:Máy người dùng (tin cậy)}] (zc) {};
   \node[zone, fit=(http)(svc)(shr)(sto), label={[font=\small\bfseries]above:Server (không tin cậy)}] (zs) {};
@@ -47,67 +47,186 @@ Hình~\ref{fig:kien-truc} mô tả các thành phần chính và ranh giới tin
   \draw[->] (http) -- (svc);
   \draw[->] (svc) -- (shr);
   \draw[->] (shr) -- (sto);
-  \draw[->] (cli) -- (kdf);
-  \draw[->] (kdf) -- (aead);
-  \draw[->] (aead) -- (e2e);
-  \draw[->] (e2e) -- (lnk);
 \end{tikzpicture}
-\caption{Kiến trúc hệ thống. Mọi dữ liệu gửi sang server đều đã được mã hóa. \todo{ai}{sửa cho khớp thiết kế cuối.}}
+\caption{Kiến trúc hệ thống và ranh giới tin cậy.}
 \label{fig:kien-truc}
 \end{figure}
 
-\todo{ai}{mô tả từng thành phần trong Hình~\ref{fig:kien-truc}: nhiệm vụ, đầu vào, đầu ra, và dữ liệu nào server được/không được thấy.}
+\paragraph{Phía client.}
+\begin{itemize}
+  \item \textbf{Giao diện dòng lệnh}: nhận lệnh, gọi máy chủ, lưu token phiên vào một tệp cục bộ. Lệnh nào cần khóa thì hỏi lại mật khẩu; khóa chủ chỉ tồn tại trong bộ nhớ trong thời gian chạy lệnh.
+  \item \textbf{Dẫn xuất khóa}: từ mật khẩu và salt tạo ra hai giá trị độc lập là mã đăng nhập (gửi lên máy chủ) và khóa chủ (ở lại máy người dùng).
+  \item \textbf{Mã hóa và bọc khóa}: mỗi ghi chú có một khóa ngẫu nhiên riêng; khóa này được bọc bằng khóa chủ trước khi gửi đi.
+  \item \textbf{Trao đổi khóa}: tạo khóa phiên giữa hai người dùng để chia sẻ đầu-cuối.
+  \item \textbf{Link tạm thời}: ghép và tách đường dẫn chia sẻ có kèm khóa.
+\end{itemize}
+
+\paragraph{Phía server.}
+\begin{itemize}
+  \item \textbf{Lớp HTTP}: phân tích yêu cầu, kiểm tra token và chuyển cho phần xử lý.
+  \item \textbf{Xác thực}: đăng ký, đăng nhập, cấp và kiểm tra token.
+  \item \textbf{Quy tắc chia sẻ}: thực thi thu hồi, hạn dùng và số lượt truy cập.
+  \item \textbf{Kho lưu trữ}: giữ dữ liệu trong bộ nhớ và ghi ra một tệp JSON.
+\end{itemize}
+
+Bảng~\ref{tab:du-lieu} tóm tắt dữ liệu máy chủ được và không được thấy.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabular}{@{}p{6.8cm}p{6.8cm}@{}}
+\toprule
+\textbf{Máy chủ thấy} & \textbf{Máy chủ không thấy} \\
+\midrule
+Tên đăng nhập, salt dẫn xuất khóa, hash của mã đăng nhập & Mật khẩu gốc, khóa chủ \\
+Bản mã của ghi chú, khóa ghi chú đã bọc & Nội dung ghi chú, khóa ghi chú ở dạng rõ \\
+Tên tệp, kích thước, thời điểm, ai chia sẻ cho ai & Phần khóa nằm sau dấu \# của link \\
+Khóa công khai X25519, khóa bí mật X25519 đã bọc & Khóa bí mật X25519 ở dạng rõ, khóa phiên \\
+\bottomrule
+\end{tabular}
+\caption{Phân chia dữ liệu theo ranh giới tin cậy.}
+\label{tab:du-lieu}
+\end{table}
+
+Máy chủ vẫn biết siêu dữ liệu (tên tệp, kích thước, thời điểm, quan hệ chia sẻ). Thiết kế không nhằm che giấu các thông tin này.
 
 \subsection{Sơ đồ luồng hoạt động}
 
-Hình~\ref{fig:luong-link} mô tả luồng chia sẻ bằng link tạm thời, luồng quan trọng nhất vì nó thể hiện cả yêu cầu server không đọc được ghi chú lẫn yêu cầu giới hạn thời gian.
+\subsubsection{Đăng ký và đăng nhập}
+
+Mật khẩu được đưa qua Argon2id~\cite{rfc9106} (64~MiB, 3 vòng, 4 luồng), sau đó HKDF~\cite{rfc5869} tách thành mã đăng nhập và khóa chủ bằng hai nhãn khác nhau. Máy chủ băm mã đăng nhập thêm một lần bằng Argon2id (19~MiB, 2 vòng) với salt riêng và pepper~\cite{owasp-passwords}. Với tên không tồn tại, máy chủ trả về salt giả cố định theo tên. Phiên làm việc dùng JWT~\cite{rfc7519} ký HS256, hạn 15 phút.
 
 \begin{figure}[!htbp]
 \centering
-\begin{tikzpicture}[font=\small, >=Latex, node distance=0.85cm]
-  \node (a) at (0,0)  [font=\bfseries] {Chủ ghi chú};
-  \node (s) at (6,0)  [font=\bfseries] {Server};
-  \node (b) at (12,0) [font=\bfseries] {Người nhận};
-  \draw[dashed] (a) -- ++(0,-8.4);
-  \draw[dashed] (s) -- ++(0,-8.4);
-  \draw[dashed] (b) -- ++(0,-8.4);
+\begin{tikzpicture}[font=\small, >=Latex, msg/.style={above, align=center}, act/.style={draw, align=center, fill=gray!10}]
+  \node[font=\bfseries] at (0,0)  {Client};
+  \node[font=\bfseries] at (9,0)  {Server};
+  \draw[dashed] (0,-0.3) -- (0,-8.6);
+  \draw[dashed] (9,-0.3) -- (9,-8.6);
 
-  \draw[->] (0,-1.0) -- node[above, align=center]{1. xin tạo link\\(note\_id, hạn, số lượt)} (6,-1.0);
-  \draw[->] (6,-2.2) -- node[above]{2. token ngẫu nhiên} (0,-2.2);
-  \node[draw, align=center, fill=gray!10] at (0,-3.3) {3. ghép link\\token + \#khóa ghi chú};
-  \draw[->, thick] (0,-4.2) -- node[above]{4. gửi link (ngoài hệ thống)} (12,-4.2);
-  \draw[->] (12,-5.1) -- node[above, align=center]{5. GET /s/token\\(không gửi phần sau \#)} (6,-5.1);
-  \node[draw, align=center, fill=gray!10] at (6,-6.0) {6. kiểm tra: thu hồi,\\hạn, số lượt};
-  \draw[->] (6,-6.9) -- node[above]{7. bản mã (hoặc lỗi)} (12,-6.9);
-  \node[draw, align=center, fill=gray!10] at (12,-7.8) {8. giải mã bằng khóa\\trong phần \#};
+  \node[act] at (0,-1.0) {1. sinh salt; dẫn xuất\\mã đăng nhập và khóa chủ};
+  \draw[->] (0,-2.2) -- node[msg]{2. đăng ký: tên, salt, mã đăng nhập} (9,-2.2);
+  \node[act] at (9,-2.9) {3. băm kèm pepper, lưu};
+  \draw[->] (0,-4.0) -- node[msg]{4. đăng nhập: xin salt theo tên} (9,-4.0);
+  \draw[->] (9,-4.8) -- node[msg]{5. salt (thật hoặc giả)} (0,-4.8);
+  \node[act] at (0,-5.7) {6. dẫn xuất lại hai giá trị};
+  \draw[->] (0,-6.8) -- node[msg]{7. tên, mã đăng nhập} (9,-6.8);
+  \node[act] at (9,-7.4) {8. so với hash đã lưu};
+  \draw[->] (9,-8.3) -- node[msg]{9. token JWT (hoặc một lỗi chung)} (0,-8.3);
 \end{tikzpicture}
-\caption{Luồng chia sẻ bằng link tạm thời. \todo{ai}{thêm luồng đăng ký/đăng nhập, tải lên, và chia sẻ đầu-cuối.}}
+\caption{Luồng đăng ký và đăng nhập.}
+\label{fig:luong-dang-nhap}
+\end{figure}
+
+\subsubsection{Tải lên và tải về}
+
+Ghi chú được mã hóa bằng AES-256-GCM~\cite{nist80038d,rfc5116} với nonce ngẫu nhiên. Mã định danh ghi chú do client sinh và được đưa vào dữ liệu xác thực kèm theo, nên máy chủ không thể đổi bản mã giữa các ghi chú mà không bị phát hiện. Khối dữ liệu lưu trữ gồm 1 byte phiên bản, nonce 12 byte, bản mã và thẻ xác thực 16 byte.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex, msg/.style={above, align=center}, act/.style={draw, align=center, fill=gray!10}]
+  \node[font=\bfseries] at (0,0)  {Client};
+  \node[font=\bfseries] at (9,0)  {Server};
+  \draw[dashed] (0,-0.3) -- (0,-6.4);
+  \draw[dashed] (9,-0.3) -- (9,-6.4);
+
+  \node[act] at (0,-1.1) {1. sinh khóa ghi chú, mã hóa tệp,\\bọc khóa bằng khóa chủ};
+  \draw[->] (0,-2.4) -- node[msg]{2. mã ghi chú, tên, bản mã, khóa đã bọc} (9,-2.4);
+  \node[act] at (9,-3.1) {3. lưu nguyên trạng};
+  \draw[->] (0,-4.1) -- node[msg]{4. xin tải ghi chú (kèm token)} (9,-4.1);
+  \draw[->] (9,-5.0) -- node[msg]{5. bản mã, khóa đã bọc} (0,-5.0);
+  \node[act] at (0,-5.9) {6. gỡ bọc khóa, giải mã,\\kiểm tra thẻ xác thực};
+\end{tikzpicture}
+\caption{Luồng tải lên và tải về ghi chú cá nhân.}
+\label{fig:luong-tai-len}
+\end{figure}
+
+\subsubsection{Chia sẻ bằng link tạm thời}
+
+Chủ ghi chú xin máy chủ tạo một bản ghi chia sẻ gồm hạn dùng, số lượt tối đa và yêu cầu đăng nhập (tùy chọn). Máy chủ trả về token ngẫu nhiên 128 bit. Khóa ghi chú được đặt sau dấu \# của link; phần này không được gửi lên máy chủ, nên máy chủ thực thi được hạn dùng mà vẫn không đọc được ghi chú (Hình~\ref{fig:luong-link}).
+Nếu link yêu cầu đăng nhập, máy chủ kiểm tra token phiên của người mở trước, nên người chưa đăng nhập không làm tốn lượt truy cập.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=0.97cm, font=\small, >=Latex, msg/.style={above, align=center}, act/.style={draw, align=center, fill=gray!10}]
+  \node[font=\bfseries] at (0,0)  {Chủ ghi chú};
+  \node[font=\bfseries] at (6,0)  {Server};
+  \node[font=\bfseries] at (12,0) {Người nhận};
+  \draw[dashed] (0,-0.3) -- (0,-9.1);
+  \draw[dashed] (6,-0.3) -- (6,-9.1);
+  \draw[dashed] (12,-0.3) -- (12,-9.1);
+
+  \draw[->] (0,-1.3) -- node[msg]{1. xin tạo link\\(ghi chú, hạn, số lượt)} (6,-1.3);
+  \draw[->] (6,-2.2) -- node[msg]{2. token} (0,-2.2);
+  \node[act] at (0,-3.2) {3. ghép link:\\token \# khóa};
+  \draw[->, thick] (0,-4.2) -- node[above, pos=0.75]{4. gửi link ngoài hệ thống} (12,-4.2);
+  \draw[->] (12,-5.5) -- node[msg]{5. yêu cầu theo token\\(không kèm khóa)} (6,-5.5);
+  \node[act] at (6,-6.3) {6. kiểm tra thu hồi,\\hạn, số lượt};
+  \draw[->] (6,-7.7) -- node[msg]{7. bản mã hoặc lỗi} (12,-7.7);
+  \node[act] at (12,-8.6) {8. giải mã bằng\\khóa trong link};
+\end{tikzpicture}
+\caption{Luồng chia sẻ bằng link tạm thời.}
 \label{fig:luong-link}
 \end{figure}
 
+\subsubsection{Chia sẻ đầu-cuối giữa hai người dùng}
+
+Mỗi người dùng có một cặp khóa X25519~\cite{rfc7748} dài hạn; khóa công khai được lưu trên máy chủ. Người gửi sinh một cặp khóa tạm, thực hiện trao đổi Diffie--Hellman~\cite{diffie1976new} với khóa công khai của người nhận, rồi dùng HKDF tạo khóa phiên gắn với mã ghi chú, tên người gửi và tên người nhận. Khóa phiên kết hợp thêm một trao đổi giữa khóa dài hạn của người gửi và của người nhận, nên người nhận kiểm tra được ai đã gửi. Khóa bí mật dài hạn được bọc bằng khóa chủ trước khi lưu trên máy chủ, nhờ đó người dùng đăng nhập từ máy khác vẫn đọc được ghi chú đã nhận. Khóa công khai bậc thấp bị từ chối. Khóa tạm và khóa phiên được xóa sau khi dùng (Hình~\ref{fig:luong-e2e}).
+% KIEM CHUNG: đối chiếu lại đoạn này và sơ đồ khi PR #28 vào main.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[x=0.97cm, font=\small, >=Latex, msg/.style={above, align=center}, act/.style={draw, align=center, fill=gray!10}]
+  \node[font=\bfseries] at (0,0)  {Người gửi};
+  \node[font=\bfseries] at (6,0)  {Server};
+  \node[font=\bfseries] at (12,0) {Người nhận};
+  \draw[dashed] (0,-0.3) -- (0,-8.0);
+  \draw[dashed] (6,-0.3) -- (6,-8.0);
+  \draw[dashed] (12,-0.3) -- (12,-8.0);
+
+  \draw[->] (12,-1.0) -- node[msg]{1. đăng khóa công khai} (6,-1.0);
+  \draw[->] (6,-1.8) -- node[msg]{2. khóa công khai\\của người nhận} (0,-1.8);
+  \node[act] at (0,-3.0) {3. sinh khóa tạm,\\tính khóa phiên,\\bọc khóa ghi chú};
+  \draw[->] (0,-5.0) -- node[msg]{4. khóa công khai tạm,\\khóa đã bọc} (6,-5.0);
+  \draw[->] (6,-5.9) -- node[msg]{5. phong bì, bản mã} (12,-5.9);
+  \node[act] at (12,-7.1) {6. tính lại khóa phiên,\\gỡ bọc, giải mã};
+\end{tikzpicture}
+\caption{Luồng chia sẻ đầu-cuối.}
+\label{fig:luong-e2e}
+\end{figure}
+
+Trao đổi Diffie--Hellman không tự xác thực hai bên: máy chủ không tin cậy có thể thay khóa công khai của người nhận bằng khóa của nó. Để giảm nhẹ, client hiển thị dấu vân tay khóa của người nhận và chỉ gửi sau khi người gửi xác nhận đã đối chiếu qua một kênh khác. Việc xác thực người gửi cũng chỉ có giá trị khi người nhận đã đối chiếu dấu vân tay của người gửi.
+
 \subsection{Công nghệ sử dụng}
 
-% TODO: đề BẮT BUỘC ghi tên và phiên bản. Lấy đúng từ Cargo.lock và từ máy dùng để chạy thử.
-% Lý do chọn mỗi thành phần nêu 1 câu, có \cite khi dựa vào chuẩn (xem references.bib).
-\begin{table}[h!]
+Nhóm chọn Rust vì ngôn ngữ kiểm soát an toàn bộ nhớ ngay khi biên dịch, cho phép xóa khóa khỏi bộ nhớ một cách chủ động và có bộ thư viện mật mã tách theo từng gói. Hệ thống không tự cài đặt thuật toán mật mã nào. Bảng~\ref{tab:thu-vien} liệt kê công cụ và thư viện.
+
+% KIEM CHUNG: đối chiếu phiên bản với Cargo.lock của bản nộp (lần gần nhất: 26/12/2026, khớp).
+\begin{table}[!htbp]
 \centering
 \small
-\begin{tabular}{@{}p{3.2cm}p{2.2cm}p{7.8cm}@{}}
+\begin{tabular}{@{}p{3.6cm}p{2.6cm}p{7.2cm}@{}}
 \toprule
-\textbf{Thành phần} & \textbf{Phiên bản} & \textbf{Vai trò và lý do chọn} \\
+\textbf{Thành phần} & \textbf{Phiên bản} & \textbf{Vai trò} \\
 \midrule
-Rust (rustc, cargo) & \todo{ai}{điền} & Ngôn ngữ và công cụ dịch \\
-aes-gcm & 0.11.1 & AES-256-GCM \cite{nist80038d,rfc5116} \\
-argon2 & 0.6.0 & Băm mật khẩu \cite{rfc9106,owasp-passwords} \\
-hkdf, sha2 & 0.13.0, 0.11.3 & Tách khóa \cite{rfc5869} \\
-x25519-dalek & 3.0.0 & Trao đổi khóa \cite{rfc7748,diffie1976new} \\
-jsonwebtoken & 12.0.0 & JWT \cite{rfc7519} \\
-zeroize, getrandom & 1.9.2, 0.4.4 & Xóa khóa khỏi bộ nhớ; ngẫu nhiên của hệ điều hành \\
-httparse, ureq & 1.10.1, 3.6.0 & Phân tích yêu cầu HTTP ở server; client HTTP \\
-serde, serde\_json, base64 & 1.0.230, 1.0.157, 0.23.1 & Định dạng dữ liệu \\
-MiKTeX & \todo{ai}{điền} & Dịch báo cáo \\
+Rust (rustc) & 1.96.0, 1.100.1 & Ngôn ngữ và trình biên dịch (đã kiểm thử trên cả hai bản) \\
+aes-gcm & 0.11.1 & Mã hóa và xác thực AES-256-GCM \cite{nist80038d,rfc5116} \\
+argon2 & 0.6.0 & Dẫn xuất khóa và băm mật khẩu \cite{rfc9106} \\
+hkdf, sha2 & 0.13.0, 0.11.3 & Tách khóa, khóa phiên, dấu vân tay \cite{rfc5869} \\
+x25519-dalek & 3.0.0 & Trao đổi khóa \cite{rfc7748} \\
+jsonwebtoken & 12.0.0 & Cấp và kiểm tra JWT, chỉ dùng HS256, phần mật mã viết bằng Rust (\texttt{rust\_crypto}) \cite{rfc7519} \\
+zeroize & 1.9.2 & Xóa khóa khỏi bộ nhớ \\
+getrandom & 0.4.4 & Sinh số ngẫu nhiên từ hệ điều hành \\
+httparse & 1.10.1 & Phân tích yêu cầu HTTP ở máy chủ \\
+ureq & 3.6.0 & Client HTTP, đã tắt TLS \\
+rpassword & 7.5.5 & Nhập mật khẩu không hiện ra màn hình \\
+serde, serde\_json & 1.0.230, 1.0.157 & Đọc và ghi dữ liệu JSON \\
+base64 & 0.23.1 & Mã hóa dữ liệu nhị phân thành văn bản \\
+MiKTeX (pdfTeX) & 26.2 (4.26) & Biên dịch báo cáo \\
 \bottomrule
 \end{tabular}
-\caption{Thư viện và công cụ. \todo{ai}{KIEM CHUNG: đối chiếu với Cargo.lock và tài liệu từng thư viện; ghi thêm bằng chứng thư viện đáng tin cậy.}}
+\caption{Công cụ và thư viện sử dụng.}
 \label{tab:thu-vien}
 \end{table}
+
+Đường truyền hiện dùng HTTP không mã hóa và máy chủ mặc định chỉ nghe trên địa chỉ nội bộ. Nội dung ghi chú vẫn được mã hóa, nhưng token và siêu dữ liệu có thể bị nghe lén nếu triển khai qua mạng thật.
