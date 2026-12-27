@@ -1,20 +1,38 @@
 % ============================================================
 % Báo cáo mục 6: Cải tiến tương lai
-% Người viết: chờ nhóm bỏ phiếu.
+% Người viết: Tô Tuệ Nghi.
 % Đề 2.2: "Đề xuất các cải tiến hoặc tính năng bổ sung."
-% Viết thẳng các hạn chế thật của bản nộp, rồi mỗi hạn chế đi kèm một hướng cải tiến.
 % ============================================================
 
 \section{Cải tiến tương lai}
 \label{sec:cai-tien}
 
-% TODO: giữ những ý đúng với bản nộp; xóa ý nào nhóm đã làm rồi. Gợi ý (xem TongQuan_DoAn.md mục 6):
-% - HTTPS/TLS cho kênh client-server (hiện token và metadata bị nghe lén được trên mạng thật);
-% - ký khóa công khai hoặc xác nhận danh tính để chống man-in-the-middle trong E2E
-%   (hiện chỉ có dấu vân tay để đối chiếu thủ công);
-% - mất mật khẩu là mất ghi chú: cơ chế khôi phục (khóa khôi phục, chia sẻ bí mật);
-% - link yêu cầu đăng nhập, danh sách người được phép;
-% - kho dữ liệu bền vững (cơ sở dữ liệu) thay cho tệp JSON; xoay khóa; nhật ký truy cập;
-% - giao diện đồ họa hoặc web;
-% - hạn dùng thực thi bằng mật mã thay vì tin server.
-\todo{ai}{viết các hạn chế thật và hướng cải tiến tương ứng.}
+Sản phẩm hiện tại đã làm được những gì đề yêu cầu, nhưng vẫn còn vài chỗ nhóm biết là chưa tốt. Thay vì liệt kê tính năng cho đẹp, nhóm viết thẳng những hạn chế có thật của bản nộp. Với mỗi hạn chế, nhóm nêu hướng sẽ làm nếu có thêm thời gian.
+
+\subsection{Đường truyền chưa được mã hóa}
+
+Client và máy chủ nói chuyện với nhau qua HTTP thường. Thư viện HTTP phía client đã được tắt phần TLS, và client từ chối luôn địa chỉ bắt đầu bằng \texttt{https://}. Máy chủ cũng in cảnh báo khi nghe ngoài địa chỉ nội bộ. Nội dung ghi chú vẫn an toàn vì được mã hóa trước khi gửi đi, nhưng token phiên và các thông tin như tên tệp, kích thước, ai chia sẻ cho ai thì đi trên đường truyền ở dạng rõ. Chạy trên cùng một máy hoặc mạng nội bộ thì chấp nhận được, còn trên mạng thật thì ai nghe lén cũng thấy. Việc nên làm đầu tiên là bật HTTPS cho kênh này. Khi đó người ngoài không còn lấy được token để đóng giả người dùng.
+
+\subsection{Chia sẻ đầu-cuối chưa chống được kẻ đứng giữa}
+
+Nếu máy chủ bị kiểm soát, nó có thể đưa cho người gửi một khóa công khai giả thay cho khóa của người nhận. Hiện nhóm chỉ giảm nhẹ rủi ro này bằng dấu vân tay khóa: client hiển thị dấu vân tay và chỉ gửi sau khi người dùng xác nhận đã đối chiếu qua một kênh khác, ví dụ nhắn tin hoặc gọi điện. Hệ thống không có chữ ký hay chứng thư nào cho khóa công khai, nên mọi thứ phụ thuộc vào việc người dùng có thật sự làm bước đối chiếu hay không. Hướng cải tiến là để khóa công khai được ký hoặc xác nhận bởi một bên đáng tin, để việc kiểm tra không còn dựa vào sự cẩn thận của người dùng.
+
+\subsection{Mất mật khẩu là mất ghi chú}
+
+Khóa chủ được sinh ra từ mật khẩu và không nơi nào giữ bản sao, kể cả máy chủ. Nhóm cố ý làm vậy để máy chủ không đọc được dữ liệu, nhưng đổi lại, người dùng quên mật khẩu thì không ai khôi phục được và hiện hệ thống không có cơ chế khôi phục nào. Nhóm nghĩ đến hai hướng: tạo một khóa khôi phục để người dùng tự cất giữ, hoặc chia khóa thành nhiều phần giao cho những người tin cậy, đủ số phần thì khôi phục được.
+
+\subsection{Kho dữ liệu chỉ là một tệp JSON}
+
+Máy chủ giữ dữ liệu trong bộ nhớ và ghi toàn bộ ra một tệp JSON sau mỗi thay đổi. Cách này đơn giản và dễ kiểm tra bằng mắt rằng trong tệp không có nội dung ghi chú. Đổi lại, mỗi lần lưu đều ghi lại cả tệp, nên sẽ chậm dần khi dữ liệu lớn và không hợp với nhiều người ghi cùng lúc. Nếu phát triển tiếp, nhóm sẽ chuyển sang một cơ sở dữ liệu thật, kèm xoay khóa và nhật ký truy cập để biết ai đã mở ghi chú nào.
+
+\subsection{Siêu dữ liệu vẫn lộ ra với máy chủ}
+
+Máy chủ không đọc được nội dung, nhưng vẫn thấy tên tệp, chủ sở hữu, kích thước bản mã, quan hệ chia sẻ và thời điểm các yêu cầu gửi đến. Với một số người dùng, chỉ riêng việc biết ai gửi tệp tên gì cho ai đã là thông tin nhạy cảm. Một hướng cải thiện là mã hóa luôn tên tệp và đệm bản mã để kích thước ít để lộ hơn, dù không thể giấu hoàn toàn.
+
+\subsection{Link chia sẻ còn thô}
+
+Link hiện có hạn dùng, giới hạn số lượt và có thể bắt người mở phải đăng nhập, nhưng ai đăng nhập cũng mở được. Nhóm muốn thêm danh sách những người được phép mở từng link. Ngoài ra, hạn dùng do máy chủ thực thi, nên người vận hành máy chủ có thể kéo dài hạn hoặc bỏ giới hạn mà người dùng không biết. Muốn không phải tin máy chủ ở điểm này thì cần ràng buộc hạn dùng bằng mật mã. Đây là hướng nhóm chưa có thời gian nghiên cứu và chưa biết có làm được gọn hay không.
+
+\subsection{Giao diện}
+
+Sản phẩm hiện chỉ có giao diện dòng lệnh. Đề không bắt buộc giao diện đồ họa nên nhóm ưu tiên phần mật mã và kiểm thử, nhưng người dùng bình thường sẽ thấy dòng lệnh khá khó dùng. Nếu có thời gian, nhóm muốn làm giao diện đồ họa hoặc web, vẫn giữ nguyên nguyên tắc mã hóa và giải mã chỉ diễn ra ở phía client.
