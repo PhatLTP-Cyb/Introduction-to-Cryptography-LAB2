@@ -1,11 +1,7 @@
 % ============================================================
 % Báo cáo mục 5: Kiểm thử
-% Người viết: chờ nhóm bỏ phiếu.
+% Người viết: Tô Tuệ Nghi.
 % Đề 2.2: "Phương pháp, công cụ/framework sử dụng và kết quả kiểm thử."
-% Đề 2.1 yêu cầu bốn nhóm kiểm thử: Xác thực, Mã hóa/giải mã, Giới hạn truy cập, Mã hóa đầu-cuối.
-% Chỉ ghi số lấy từ lần chạy thật. Ghi: commit, máy, hệ điều hành, phiên bản Rust, ngày chạy,
-% lệnh đã chạy (NOTES_STRICT=1 cargo test) và số test đạt trên tổng số.
-% Test thuộc project_02_test/. KHÔNG chèn mã nguồn test vào báo cáo; mô tả bằng lời.
 % ============================================================
 
 \section{Kiểm thử}
@@ -13,14 +9,17 @@
 
 \subsection{Phương pháp và công cụ}
 
-% TODO: nêu: dùng framework test có sẵn của Cargo; test viết theo hợp đồng của từng hàm (đầu vào biên,
-% đầu vào sai, dữ liệu bị sửa); thời gian truyền vào hàm qua tham số để test hết hạn mà không phải chờ;
-% chế độ NOTES_STRICT biến "chưa cài" thành lỗi để không nộp nhầm khung.
-\todo{ai}{viết phương pháp kiểm thử.}
+Nhóm dùng framework kiểm thử có sẵn của Cargo (\texttt{cargo test}) và không thêm công cụ ngoài. Các test nằm trong thư mục \texttt{project\_02\_test}. Mỗi test được viết theo hợp đồng của từng hàm: thử đầu vào biên, đầu vào sai và dữ liệu bị sửa.
+
+Thời gian được truyền vào hàm qua tham số, nên các test hết hạn của link và của token phiên chạy được mà không phải chờ. Riêng một test hết hạn qua HTTP đặt hạn một giây rồi chờ hơn hai giây.
+
+Với các thuật toán mật mã, nhóm không chỉ tin vào test do mình viết. Một số test đối chiếu kết quả với cài đặt độc lập (thư viện \texttt{cryptography} của Python), và một test dùng vector kiểm thử trong RFC 7748. Với mỗi hành vi bảo mật, nhóm thử cả chiều ngược lại: đưa vào dữ liệu bị sửa hoặc khóa sai rồi đòi hệ thống từ chối.
+
+Biến môi trường \texttt{NOTES\_STRICT=1} biến trạng thái ``hàm chưa cài'' thành lỗi, để nhóm không nộp nhầm bản còn khung. Một số test còn được kiểm tra chống ``xanh giả'': nhóm cố ý phá mã, hoặc cố ý ghi bí mật vào tệp, rồi xác nhận test báo lỗi, sau đó mới khôi phục.
 
 \subsection{Các nhóm kiểm thử và kết quả}
 
-Bảng~\ref{tab:kiem-thu} liệt kê bốn nhóm kiểm thử đề yêu cầu. Danh sách test lấy từ khung ban đầu; cột kết quả điền sau khi chạy thật.
+Bảng~\ref{tab:kiem-thu} liệt kê các nhóm kiểm thử đề yêu cầu cùng kết quả. Tất cả được chạy bằng lệnh \texttt{NOTES\_STRICT=1 cargo test --no-fail-fast} trong thư mục \texttt{project\_02\_source}.
 
 \begin{table}[h!]
 \centering
@@ -29,22 +28,39 @@ Bảng~\ref{tab:kiem-thu} liệt kê bốn nhóm kiểm thử đề yêu cầu. 
 \toprule
 \textbf{Nhóm (đề 2.1)} & \textbf{Nội dung kiểm tra} & \textbf{Kết quả} \\
 \midrule
-Xác thực & Băm và xác minh mật khẩu; cùng mật khẩu ra hash khác nhau; JWT hết hạn, bị sửa, sai khóa, \texttt{alg: none}; đăng ký trùng tên, tên rỗng; sai tên và sai mật khẩu báo cùng lỗi; salt giả không lộ tên đã đăng ký & \todo{ai}{số đạt/tổng} \\
-Mã hóa và giải mã & Mã hóa rồi giải mã đúng; nonce mới mỗi lần; mỗi ghi chú một khóa; sửa từng byte đều bị phát hiện; sai khóa, sai AAD; dẫn xuất khóa tách login và master; bọc khóa & \todo{ai}{số đạt/tổng} \\
-Giới hạn truy cập & Link hợp lệ; đúng lúc hết hạn là hết hạn; hết lượt; thu hồi; token ngẫu nhiên đủ dài; khóa nằm sau dấu \#; URL sai định dạng bị từ chối & \todo{ai}{số đạt/tổng} \\
-Mã hóa đầu-cuối & Hai bên ra cùng khóa phiên; khóa phiên phụ thuộc ngữ cảnh; bên thứ ba không tính được; từ chối khóa bậc thấp; dấu vân tay; luồng chuyển khóa ghi chú qua phong bì & \todo{ai}{số đạt/tổng} \\
+Xác thực & Băm và xác minh mật khẩu; cùng mật khẩu ra hash khác nhau; JWT hết hạn, bị sửa, sai khóa, ký bằng thuật toán khác; đăng ký trùng tên, tên và salt không hợp lệ; sai tên và sai mật khẩu báo cùng lỗi; salt giả không lộ tên đã đăng ký; giới hạn tốc độ đăng nhập & 27/27 đạt \\
+Mã hóa và giải mã & Mã hóa rồi giải mã đúng; nonce mới mỗi lần; mỗi ghi chú một khóa; sửa từng byte đều bị phát hiện; sai khóa, sai AAD; dẫn xuất khóa tách login và master; bọc khóa; đối chiếu với cài đặt độc lập & 25/25 đạt \\
+Giới hạn truy cập & Link hợp lệ; đúng lúc hết hạn là hết hạn; hết lượt; thu hồi; thứ tự kiểm tra; token ngẫu nhiên đủ dài và không trùng; khóa nằm sau dấu \#; URL sai định dạng bị từ chối; link yêu cầu đăng nhập không tốn lượt khi chưa đăng nhập; lưu rồi nạp lại vẫn giữ cờ yêu cầu đăng nhập & 24/24 đạt \\
+Mã hóa đầu-cuối & Hai bên ra cùng khóa phiên; khóa phiên phụ thuộc ngữ cảnh; bên thứ ba không tính được; từ chối khóa bậc thấp; dấu vân tay; xác thực người gửi; chuyển khóa ghi chú qua phong bì, kể cả qua máy chủ; vector RFC 7748 & 43/43 đạt \\
+Tích hợp client--server & Chạy chương trình client thật với máy chủ thật: tải lên, tải về, xóa, chia sẻ bằng link, gửi và nhận đầu-cuối & 6/6 đạt \\
+An ninh & Tệp dữ liệu của máy chủ, tệp phiên và đầu ra của client không chứa mật khẩu, nội dung ghi chú hay khóa ghi chú & 1/1 đạt \\
+Đơn vị khác & Test nằm ngay trong mã nguồn thư viện & 3/3 đạt \\
+\midrule
+\textbf{Tổng} & & \textbf{129/129 đạt} \\
 \bottomrule
 \end{tabular}
 \caption{Các nhóm kiểm thử theo đề 2.1 và kết quả}
 \label{tab:kiem-thu}
 \end{table}
 
+Môi trường chạy: Windows (bản 10.0.26300), Rust 1.100.1, mã nguồn ở commit \texttt{3f30119} của nhánh chính, ngày 27/12/2026. Một thành viên khác chạy cùng lệnh trên máy Windows với Rust 1.96.0 và cũng đạt 129/129.
+
 \subsection{Kiểm thử tích hợp và kiểm tra thủ công}
 
-% TODO: kịch bản chạy server thật + client: kiểm tra tệp dữ liệu của server KHÔNG chứa nội dung ghi chú
-% (đây là bằng chứng quan trọng nhất cho yêu cầu client-side encryption); link hết hạn bị từ chối.
-\todo{ai}{viết kết quả kiểm thử tích hợp và bằng chứng server không đọc được ghi chú.}
+Kiểm thử tích hợp chạy chương trình \texttt{client} thật với máy chủ thật trên cổng ngẫu nhiên, như người dùng gõ lệnh. Các kịch bản gồm: tải lên, liệt kê, tải về, xóa; chia sẻ bằng link đến khi hết lượt hoặc bị thu hồi; link yêu cầu đăng nhập; từ chối tệp quá lớn và địa chỉ HTTPS; gửi và nhận ghi chú đầu-cuối có đối chiếu dấu vân tay.
+
+Bằng chứng máy chủ không đọc được ghi chú nằm ở test an ninh. Test dựng máy chủ có tệp dữ liệu, chạy client để đăng ký, đăng nhập, tải lên một ghi chú chứa chuỗi bí mật rồi tạo link. Sau đó test quét tệp dữ liệu của máy chủ, thấy ghi chú vừa tải lên nhưng không thấy mật khẩu, nội dung ghi chú (dạng rõ lẫn base64), khóa ghi chú trong link, pepper hay khóa JWT. Tệp phiên và đầu ra của client cũng không chứa các giá trị này.
+
+Ngoài ra nhóm có script \texttt{scripts/kiem-tra-truoc-khi-nop.ps1}. Script dịch không cảnh báo, chạy toàn bộ test, đóng gói theo danh sách tệp của git, loại tệp phiên và dữ liệu chạy thử, quét giá trị bí mật thật, rồi giải nén zip và dịch lại để mô phỏng một máy khác.
 
 \subsection{Hạn chế của kiểm thử}
 
-\todo{ai}{nêu thẳng những gì chưa kiểm tra (ví dụ chỉ thử trên Windows, chưa thử tải lớn, chưa thử tấn công thật).}
+\begin{itemize}
+  \item Nhóm chỉ chạy trên Windows, chưa thử trên Linux hay macOS.
+  \item Việc ``dịch lại trên máy khác'' chỉ được mô phỏng bằng cách giải nén zip trên cùng máy, chưa có máy thứ hai thật sự sạch.
+  \item Chưa thử tải lớn hay nhiều người dùng đồng thời, ngoài các giới hạn kết nối đã có test.
+  \item Chưa kiểm thử xâm nhập hay tấn công thật; các test bảo mật chỉ kiểm tra những hành vi nhóm đã dự tính.
+  \item Test an ninh chỉ tìm các chuỗi cụ thể. Khóa ghi chú chỉ được tìm theo đúng dạng base64url trong link, nên nếu khóa bị ghi ra dạng khác (hex hay base64 thường) thì test không phát hiện.
+  \item Test an ninh không quét nhật ký của máy chủ, vì máy chủ chạy cùng tiến trình với test.
+  \item Nhóm chưa đo hiệu năng, nên báo cáo không đưa số liệu hiệu năng.
+\end{itemize}
