@@ -1,36 +1,175 @@
 % ============================================================
 % Báo cáo mục 4: Thách thức và giải pháp
-% Người viết: chờ nhóm bỏ phiếu.
+% Người viết: Võ Văn Cường.
 % Đề 2.2: "Trình bày các vấn đề đã gặp và cách giải quyết."
-% Viết dần trong lúc làm, đừng để đến cuối: mỗi khi gặp lỗi thật, ghi một dòng vào bảng dưới đây
-% (triệu chứng, nguyên nhân, cách sửa). Chỉ ghi vấn đề nhóm THẬT SỰ gặp.
+% Chỉ ghi vấn đề nhóm THẬT SỰ gặp. Nguồn: review và mô tả của PR #18, #19, #22, #25, #26, #27, #30, issue #20.
+% Số "trước khi sửa" ở Bảng tab:tan-cong lấy từ review PR #22; số "sau khi sửa" đo lại ngày 29/12/2026.
+% Máy đo: Intel Core i5-13420H, RAM 32 GB, Windows 11 (26200), Rust 1.100.1, mã tại commit 3f30119
+% (không đổi đến 860e3fc), client và server cùng máy qua 127.0.0.1.
 % ============================================================
 
 \section{Thách thức và giải pháp}
 \label{sec:thach-thuc}
 
+Mục này chỉ ghi những vấn đề nhóm thật sự gặp, lấy từ quá trình kiểm tra chéo giữa các thành viên. Nhiều lỗi nặng không do bộ test phát hiện, mà do người kiểm chéo chạy chương trình thật rồi gửi dữ liệu xấu vào. Các số đo ngày 29/12/2026 trong mục này lấy trên máy Intel Core i5-13420H, Windows~11, Rust 1.100.1, client và máy chủ chạy cùng máy.
+
 \subsection{Các vấn đề thiết kế}
 
-% TODO: gợi ý các vấn đề thiết kế đáng nói (xem TongQuan_DoAn.md mục 3 và 5). Chỉ giữ cái nhóm thật sự gặp
-% hoặc thật sự phải quyết định:
-% - Đề gợi ý tạo URL từ khóa mã hóa: đặt khóa ở đâu để server không thấy? (sau dấu #)
-% - Mã hóa ở client nhưng đăng nhập bằng mật khẩu: tách login_secret và master_key.
-% - Server thực thi hạn dùng nhưng không có khóa: ai tin ai?
-% - Man-in-the-middle trong Diffie-Hellman khi server là người chuyển khóa công khai.
-\todo{ai}{viết các vấn đề thiết kế đã gặp.}
+\paragraph{Đặt khóa ở đâu trong link.}
+Đề gợi ý tạo URL từ mã ghi chú, khóa mã hóa và thời hạn. Nếu ghép cả ba vào đường dẫn, máy chủ nhận được khóa ngay khi có người mở link, và mã hóa ở client trở nên vô nghĩa.
+
+\begin{itemize}
+  \item \textbf{Giải pháp:} đường dẫn chỉ chứa một token ngẫu nhiên. Khóa nằm sau dấu \texttt{\#}, phần không được gửi lên máy chủ (Hình~\ref{fig:luong-link}). Hạn dùng và số lượt do máy chủ giữ, nên người nhận không sửa được.
+  \item \textbf{Cái giá:} ai có trọn link là đọc được ghi chú, trừ khi link bắt đăng nhập. Người nhận đã tải và giải mã xong thì thu hồi link không lấy lại được nội dung.
+\end{itemize}
+
+\paragraph{Một mật khẩu cho hai mục đích.}
+Người dùng chỉ nhớ một mật khẩu, nhưng mật khẩu đó vừa để đăng nhập vừa để mã hóa. Nếu client gửi mật khẩu gốc để đăng nhập, máy chủ tự tính được khóa và đọc được mọi ghi chú.
+
+\begin{itemize}
+  \item \textbf{Giải pháp:} client tách mật khẩu thành mã đăng nhập (gửi đi) và khóa chủ (giữ lại). Biết giá trị này không suy ra được giá trị kia (Hình~\ref{fig:phan-cap-khoa}).
+  \item \textbf{Cái giá:} khóa chủ không được ghi ra đĩa, nên lệnh nào cần khóa cũng hỏi lại mật khẩu. Quên mật khẩu là mất ghi chú.
+\end{itemize}
+
+\paragraph{Người gửi ghi chú đầu-cuối có thể bị giả danh.}
+Bản đầu chỉ dùng khóa tạm của người gửi và khóa dài hạn của người nhận; tên người gửi chỉ là một nhãn. Khi kiểm chéo, nhóm nhận ra máy chủ, hoặc bất kỳ ai ghi được vào kho của nó, có thể tự sinh khóa tạm và ghi tên người gửi là Alice. Client của Bob vẫn giải mã được và báo ghi chú đến từ Alice.
+
+\begin{itemize}
+  \item \textbf{Giải pháp:} trộn thêm một phép Diffie--Hellman giữa khóa dài hạn của hai người vào khóa phiên (Hình~\ref{fig:khoa-phien}). Không có khóa bí mật của Alice thì không tạo được phong bì mà Bob mở được.
+  \item \textbf{Phần còn lại:} cách này chỉ có giá trị khi Bob đã đối chiếu dấu vân tay khóa của Alice. Nếu khóa bí mật của chính Bob bị lộ, kẻ tấn công vẫn giả danh được người khác khi gửi cho Bob.
+\end{itemize}
+
+\paragraph{Cất khóa X25519 dài hạn ở đâu.}
+Khóa bí mật này phải còn giữa các lần chạy, trong khi client không ghi khóa nào ra đĩa.
+
+\begin{itemize}
+  \item \textbf{Giải pháp:} bọc khóa bí mật bằng khóa chủ rồi lưu trên máy chủ. Khi bọc, khóa này mang một mã định danh riêng có dấu \texttt{:}, ký tự mà mã ghi chú không được phép có, nên máy chủ không tráo được nó với khóa của một ghi chú.
+  \item \textbf{Kiểm tra lại:} mỗi lần dùng, client tính lại khóa công khai của mình từ khóa bí mật và báo lỗi nếu máy chủ trả về giá trị khác.
+\end{itemize}
+
+\paragraph{Không để lộ tên đã đăng ký.}
+Client phải xin salt trước khi đăng nhập, nên đường dẫn trả salt mở cho cả người chưa đăng nhập. Nếu máy chủ trả lời ``không có tên này'', ai cũng dò được danh sách tài khoản.
+
+\begin{itemize}
+  \item \textbf{Giải pháp:} tên lạ nhận một salt giả, cố định theo tên và dài đúng bằng salt thật. Đăng nhập bằng tên lạ vẫn chạy Argon2id một lần, để thời gian trả lời không để lộ điều đó.
+  \item \textbf{Phần còn lại:} đăng ký phải báo trùng tên, nên vẫn dò được qua đường này. Giới hạn 10 lần mỗi phút cho mỗi địa chỉ IP chỉ làm việc dò chậm lại.
+\end{itemize}
 
 \subsection{Các vấn đề khi cài đặt}
 
-\begin{table}[h!]
+\subsubsection{Client chưa đăng nhập làm sập hoặc treo máy chủ}
+\label{sec:sap-may-chu}
+
+Bản đầu của máy chủ dùng thư viện \texttt{tiny\_http} 0.12.0 và xử lý từng yêu cầu một. Bản này đạt cả 19 test xác thực lúc đó. Khi kiểm chéo trên máy chủ chạy thật, nhóm vẫn tìm ra ba cách phá mà không cần tài khoản (Bảng~\ref{tab:tan-cong}).
+
+\begin{table}[!htbp]
 \centering
 \small
-\begin{tabular}{@{}p{3.5cm}p{3.2cm}p{3.2cm}p{3cm}@{}}
+\begin{tabular}{@{}p{4.4cm}p{4.9cm}p{5.0cm}@{}}
+\toprule
+\textbf{Cách phá} & \textbf{Trước khi sửa} & \textbf{Sau khi sửa} \\
+\midrule
+\raggedright Khai \texttt{Content-Length} bằng $10^{14}$ byte, không gửi thân & Tiến trình máy chủ dừng hẳn vì cấp phát bộ nhớ theo số client khai & Trả 413; yêu cầu kế tiếp vẫn nhận 200 \\
+\raggedright Khai thân dài 2000 byte rồi im lặng & Client khác hết thời gian chờ sau 5 giây & Client khác nhận 200 sau vài mili giây; client im lặng nhận 408 sau 10,0 giây \\
+\raggedright Đã nhận trả lời nhưng vẫn gửi nhỏ giọt từng byte & Một kết nối vẫn mở sau 90 giây; hơn 256 kết nối như vậy làm client khác nhận 503 & Bị cắt sau 2,1 giây; mỗi địa chỉ IP chỉ mở được 16 kết nối, kết nối thứ 17 nhận 429 \\
+\bottomrule
+\end{tabular}
+\caption{Ba cách phá máy chủ không cần tài khoản, trước và sau khi sửa.}
+\label{tab:tan-cong}
+\end{table}
+
+\paragraph{Nguyên nhân.} Lỗi thứ nhất nằm trong thư viện, nhóm không có cách tránh từ bên ngoài. Lỗi thứ hai do máy chủ chỉ có một luồng và không đặt thời gian chờ. Lỗi thứ ba chỉ lộ ra ở lần kiểm chéo thứ hai: bản sửa đầu tiên giới hạn từng lần đọc mà quên giới hạn tổng thời gian.
+
+\paragraph{Cách giải quyết.}
+
+\begin{itemize}
+  \item Bỏ \texttt{tiny\_http}. Máy chủ tự đọc kết nối, chỉ dùng \texttt{httparse} để phân tích phần đầu yêu cầu, và kiểm tra độ dài trước khi đọc thân.
+  \item Mỗi kết nối chạy trên một luồng riêng. Kho dữ liệu chỉ bị khóa sau khi đã đọc xong yêu cầu và được nhả trước khi gửi trả lời (Hình~\ref{fig:vong-doi-ket-noi}).
+  \item Mỗi giai đoạn có hạn tổng, không chỉ hạn cho từng lần đọc.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex,
+  b/.style={draw, align=center, minimum height=1.25cm, minimum width=2.75cm, inner xsep=3pt},
+  n/.style={align=center, font=\footnotesize}]
+\node[b] (r) at (0,0) {Đọc yêu cầu};
+\node[b, fill=gray!20] (p) at (3.75,0) {Xử lý\\(giữ khóa kho)};
+\node[b] (s) at (7.5,0) {Gửi trả lời};
+\node[b] (d) at (11.25,0) {Đọc bỏ\\phần thừa};
+\draw[->] (r) -- (p);
+\draw[->] (p) -- (s);
+\draw[->] (s) -- (d);
+\node[n, below=3pt of r] {tổng tối đa 60 giây,\\mỗi lần chờ 10 giây};
+\node[n, below=3pt of p] {client không\\kéo dài được};
+\node[n, below=3pt of s] {tổng tối đa\\60 giây};
+\node[n, below=3pt of d] {tổng tối đa 2 giây,\\64 KiB, rồi đóng};
+\end{tikzpicture}
+\caption{Vòng đời một kết nối. Chỉ ô tô xám giữ khóa kho dữ liệu, nên client chậm không chặn được client khác.}
+\label{fig:vong-doi-ket-noi}
+\end{figure}
+
+Cả ba cách phá đều đã thành test tự động để không tái phát. Bài học nhóm rút ra: test viết theo chức năng thường chỉ thử những client gửi yêu cầu đúng. Với máy chủ, phải thử cả client khai sai độ dài, im lặng, hoặc gửi thật chậm.
+
+\subsubsection{Các vấn đề khác}
+
+Bảng~\ref{tab:van-de} liệt kê các vấn đề còn lại. Tên trong ngoặc là người phát hiện, nếu khác người gặp.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{3.9cm}p{4.1cm}p{4.9cm}p{1.6cm}@{}}
 \toprule
 \textbf{Vấn đề} & \textbf{Nguyên nhân} & \textbf{Cách giải quyết} & \textbf{Người gặp} \\
 \midrule
-\todo{ai}{điền} & & & \\
+Token của link lọt vào nhật ký máy chủ & Chỉ che token ở đường dẫn mở link; lệnh hủy link và đường dẫn viết \texttt{//s/} không được che & Phân tích đường dẫn đúng một lần, dùng chung cho định tuyến, lưu tệp và ghi nhật ký; dạng không chuẩn trả 400 & Cường (Phát) \\
+\addlinespace
+Đăng nhập đúng vẫn bị chặn (429) sau khoảng 10 lệnh trong một phút & Client đăng nhập lại trước mỗi lệnh cần khóa, bộ đếm tính cả lần đúng & Đếm riêng cho mỗi địa chỉ IP mỗi phút: 10 lần đăng ký hoặc đăng nhập sai, 60 lần tính cả đăng nhập đúng & Cường (Phát) \\
+\addlinespace
+\raggedright Link hết hạn báo ``không tồn tại'' thay vì ``đã hết hạn'' & Tác vụ dọn xóa bản ghi trong vòng 30 giây & Nhớ lý do thêm 24 giờ, không nhớ ghi chú hay khóa & Cường (Phát) \\
+\addlinespace
+\raggedright Lưu tệp lỗi, client nhận 500 nhưng đăng ký lại thì báo trùng tên & Thay đổi chưa lưu vẫn nằm trong bộ nhớ & Hoàn tác về lần lưu gần nhất; ghi thử tệp ngay khi khởi động & Cường (Phát) \\
+\addlinespace
+\raggedright Bản gỡ lỗi đăng nhập chậm, trung vị 385,5~ms & Argon2id không được trình biên dịch tối ưu & Bật tối ưu riêng cho hai gói \texttt{argon2} và \texttt{blake2}: còn 42,7~ms, giảm 89\% (đo qua HTTP, 40 lần mỗi bản) & Cường \\
+\addlinespace
+\raggedright Tùy chọn \texttt{-{}-require-login} không có tác dụng, người lạ vẫn mở được link & Client và máy chủ đặt tên trường khác nhau; máy chủ bỏ qua trường lạ & Thống nhất tên trường, thêm test chạy client thật với máy chủ thật & Phát \\
+\addlinespace
+\raggedright Tải lên tệp 25~MiB: bản gỡ lỗi chạy khoảng 20 giây rồi báo lỗi kết nối khó hiểu & Máy chủ trả 413 và đóng kết nối khi client còn đang gửi & Client kiểm tra kích thước trước khi hỏi mật khẩu & Phát (Cường) \\
+\addlinespace
+\raggedright Biên dịch cần thêm CMake và trình biên dịch C, dễ lỗi trên máy khác & \raggedright \texttt{ureq} mặc định kéo theo \texttt{aws-lc-sys} để hỗ trợ TLS & Tắt TLS của \texttt{ureq}; client từ chối địa chỉ \texttt{https://} với thông báo rõ & Phát (Nhi) \\
+\addlinespace
+\raggedright Script đóng gói có thể đưa tệp phiên và dữ liệu chạy thử vào zip & Chép cả thư mục; tệp bị git bỏ qua nên cây nguồn vẫn báo sạch & Chỉ chép tệp do git quản lý và PDF báo cáo; quét giá trị bí mật trong zip & Nghi (Phát) \\
 \bottomrule
 \end{tabular}
-\caption{Các vấn đề gặp phải khi cài đặt và cách giải quyết}
+\caption{Các vấn đề gặp phải khi cài đặt và cách giải quyết.}
 \label{tab:van-de}
 \end{table}
+
+\subsection{Các vấn đề còn tồn tại}
+
+\paragraph{Người có tài khoản làm chậm máy chủ bằng ghi chú lớn.}
+Mỗi thay đổi đều ghi lại toàn bộ tệp dữ liệu trong lúc giữ khóa kho. Khi tệp lớn, một thay đổi rất nhỏ cũng bắt mọi người khác phải chờ. Bảng~\ref{tab:tep-lon} đo trường hợp này: sau mỗi ghi chú 23~MiB được tải lên, một client lưu 10 ghi chú 100 byte, đồng thời client khác liên tục xin salt.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{Tệp dữ liệu} & \multicolumn{2}{c}{\textbf{Lưu ghi chú 100 byte (ms)}} & \textbf{Client khác} \\
+\textbf{(MiB)} & \textbf{Trung vị} & \textbf{Nhỏ nhất -- lớn nhất} & \textbf{phải chờ (ms)} \\
+\midrule
+0,0 & 5,2 & 3,8 -- 18,4 & 9,6 \\
+30,7 & 176,6 & 144,2 -- 219,2 & 175,7 \\
+61,3 & 402,6 & 287,8 -- 1146,8 & 386,3 \\
+92,0 & 1713,2 & 1524,9 -- 1830,1 & 1712,2 \\
+\bottomrule
+\end{tabular}
+\caption{Ảnh hưởng của tệp dữ liệu lớn (trung vị của 10 lần, bản \texttt{-{}-release}, 29/12/2026). Cột cuối là lần chờ lâu nhất của client khác trong mỗi lần lưu, lấy trung vị.}
+\label{tab:tep-lon}
+\end{table}
+
+Kết quả dao động nhiều giữa các lần chạy vì mỗi lần lưu phải chờ dữ liệu xuống đĩa. Cả năm lần chạy đều cho cùng xu hướng; ở mức 92~MiB, trung vị mỗi lần chạy nằm trong khoảng 1,4 đến 1,7 giây. Hiện máy chủ chưa giới hạn tổng dung lượng của mỗi tài khoản. Cách sửa tận gốc là chuyển sang cơ sở dữ liệu (Mục~\ref{sec:cai-tien}).
+
+\paragraph{Tấn công từ nhiều địa chỉ.}
+Máy chủ nhận tối đa 256 kết nối, mỗi địa chỉ IP tối đa 16. Kẻ có từ 16 địa chỉ trở lên vẫn chiếm được hết chỗ, và người khác nhận 503. Chặn việc này cần tường lửa hoặc máy chủ trung gian đứng trước, nằm ngoài phạm vi bài. Mặc định máy chủ chỉ nghe trên \texttt{127.0.0.1}.

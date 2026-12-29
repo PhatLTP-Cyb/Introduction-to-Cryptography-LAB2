@@ -1,11 +1,10 @@
 % ============================================================
 % Báo cáo mục 1: Tổng quan ứng dụng
-% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Người viết: Võ Văn Cường.
 % Đề 2.2: "Mô tả mục tiêu ứng dụng, cách chạy chương trình từ mã nguồn nộp kèm,
 %          các chức năng đã triển khai và tính năng nâng cao (nếu có)."
-% Nhắc lại: KHÔNG chèn mã nguồn vào báo cáo. Dùng bảng, sơ đồ và lời văn.
-% Quy ước trích dẫn: câu lấy từ nguồn ngoài phải có \cite{khoa}; khóa phải có trong references.bib.
-% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% KHÔNG chèn mã nguồn vào báo cáo. Bảng lệnh là lệnh người dùng gõ, không phải mã của chương trình.
+% Mọi lệnh trong mục này đã chạy thật ngày 29/12/2026 (mã tại commit 3f30119, không đổi đến 860e3fc).
 % ============================================================
 
 \section{Tổng quan ứng dụng}
@@ -13,39 +12,122 @@
 
 \subsection{Mục tiêu}
 
-% TODO: 1 đoạn. Ý chính (xem TongQuan_DoAn.md mục 1):
-% - hệ thống client-server chia sẻ ghi chú, chạy trong mạng nội bộ hoặc một máy;
-% - server chỉ thấy dữ liệu đã mã hóa; 3 yêu cầu bảo mật: bí mật, xác thực, chia sẻ có kiểm soát.
-\todo{ai}{viết mục tiêu ứng dụng.}
+Ứng dụng cho phép người dùng lưu trữ và chia sẻ ghi chú qua một máy chủ mà không phải tin máy chủ đó. Ghi chú là một tệp bất kỳ (\texttt{.txt}, \texttt{.pdf}, \texttt{.docx}\ldots), tối đa khoảng 24~MiB. Hệ thống gồm hai chương trình viết bằng Rust là \texttt{server} và \texttt{client} (giao diện dòng lệnh), chạy trên cùng một máy hoặc trong mạng nội bộ.
+
+Ứng dụng nhắm đến ba yêu cầu bảo mật:
+
+\begin{itemize}
+  \item \textbf{Bí mật và toàn vẹn:} ghi chú được mã hóa trên máy người dùng trước khi gửi đi. Máy chủ chỉ giữ bản mã, và bản mã bị sửa sẽ bị phát hiện khi giải mã.
+  \item \textbf{Xác thực:} chỉ người đã đăng ký và đăng nhập mới dùng được kho ghi chú của mình. Máy chủ không bao giờ nhận mật khẩu gốc.
+  \item \textbf{Chia sẻ có kiểm soát:} chủ ghi chú chia sẻ bằng link tạm thời có hạn dùng, hoặc gửi đầu-cuối cho một người dùng cụ thể.
+\end{itemize}
 
 \subsection{Cách chạy chương trình từ mã nguồn nộp kèm}
+\label{sec:cach-chay}
 
-% TODO: ghi đúng các bước đã thử thật trên máy sạch: cài Rust (ghi phiên bản), giải nén zip,
-% biến môi trường cho server, lệnh khởi động server, lệnh client. Lấy từ README.md mục "Chạy thử".
-% Mô tả bằng lời và bảng lệnh; không dán khối mã nguồn của chương trình.
-\todo{ai}{viết các bước chạy; chạy thử từ tệp zip trên một máy khác trước khi ghi.}
+\subsubsection{Chuẩn bị và biên dịch}
+
+\begin{enumerate}
+  \item Cài Rust bằng \texttt{rustup}. Nhóm đã kiểm thử với bản 1.96.0 và 1.100.1. Trên Windows, bộ công cụ mặc định (\texttt{msvc}) cần thêm Visual Studio Build Tools để liên kết chương trình.
+  \item Giải nén tệp nộp bài và mở terminal trong thư mục \texttt{project\_02\_source}.
+  \item Chạy \texttt{cargo build -{}-locked}. Lần đầu cần có mạng để tải thư viện; phiên bản thư viện được cố định trong \texttt{Cargo.lock}.
+\end{enumerate}
+
+Bí mật của máy chủ được đọc từ biến môi trường (Bảng~\ref{tab:bien-moi-truong}), không nằm trong mã nguồn. Máy chủ từ chối khởi động nếu thiếu hai biến bắt buộc, nếu giá trị quá ngắn, hoặc nếu hai giá trị trùng nhau. Trong PowerShell, đặt biến bằng \texttt{\$env:TEN="giá trị"}; trên Linux và macOS dùng \texttt{export TEN="giá trị"}.
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabular}{@{}p{3.6cm}p{2.0cm}p{8.6cm}@{}}
+\toprule
+\textbf{Biến} & \textbf{Dùng cho} & \textbf{Ý nghĩa} \\
+\midrule
+\texttt{NOTES\_PEPPER} & server & Bắt buộc, ít nhất 16 byte. Pepper dùng khi băm mã đăng nhập. \\
+\texttt{NOTES\_JWT\_SECRET} & server & Bắt buộc, ít nhất 32 byte. Khóa ký token phiên. \\
+\texttt{NOTES\_DATA} & server & Tệp dữ liệu, mặc định \texttt{server-data.json}. \\
+\texttt{NOTES\_SERVER} & client & Địa chỉ máy chủ khi đăng ký và đăng nhập, mặc định \texttt{http://127.0.0.1:8080}. \\
+\texttt{NOTES\_SESSION} & client & Tệp phiên, mặc định \texttt{client.session}. Đặt khác nhau để dùng hai tài khoản trên một máy. \\
+\bottomrule
+\end{tabular}
+\caption{Các biến môi trường của chương trình.}
+\label{tab:bien-moi-truong}
+\end{table}
+
+\subsubsection{Chạy thử}
+
+Mở hai cửa sổ terminal trong \texttt{project\_02\_source}. Ở cửa sổ thứ nhất, đặt hai biến bắt buộc rồi khởi động máy chủ bằng lệnh \texttt{cargo run -{}-bin server -{}- 127.0.0.1:8080}. Ở cửa sổ thứ hai, chạy lần lượt các lệnh trong Bảng~\ref{tab:lenh-client}. Mỗi lệnh có phần đầu là \texttt{cargo run -{}-bin client -{}-}, ví dụ \texttt{cargo run -{}-bin client -{}- register alice}.
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabular}{@{}p{6.0cm}p{8.6cm}@{}}
+\toprule
+\textbf{Lệnh} & \textbf{Kết quả mong đợi} \\
+\midrule
+\texttt{register alice} & Hỏi mật khẩu hai lần (ít nhất 8 ký tự), báo đã đăng ký. \\
+\texttt{login alice} & Mở phiên 15 phút và in dấu vân tay khóa của tài khoản. \\
+\texttt{upload ghichu.txt} & Mã hóa, tải lên và in mã ghi chú (\texttt{note\_id}). \\
+\texttt{list} & Liệt kê ghi chú và link đang chia sẻ. \\
+\texttt{download <note\_id> ra.txt} & Tải về và giải mã; tệp ra giống hệt tệp gốc. \\
+\raggedright\texttt{share <note\_id> -{}-ttl 60 -{}-views 2} & In link có hạn 60 giây và 2 lượt mở. Thêm \texttt{-{}-require-login} để bắt người mở phải đăng nhập. \\
+\texttt{open "<link>"\ ra2.txt} & Mở được hai lần (mỗi lần một tên tệp ra mới); lần thứ ba, hoặc sau 60 giây, bị từ chối với mã 410. \\
+\texttt{unshare <token>} & Hủy link; mở lại link đó bị từ chối. \\
+\texttt{send <note\_id> -{}-to bob} & In dấu vân tay khóa của Bob, gõ \texttt{c} để xác nhận gửi. \\
+\texttt{inbox} & Bob xem danh sách ghi chú đã nhận, lấy mã phong bì. \\
+\texttt{inbox <envelope\_id> nhan.txt} & Bob giải mã ghi chú và thấy dấu vân tay khóa của người gửi. \\
+\texttt{delete <note\_id>} & Xóa ghi chú cùng mọi link và phong bì của nó. \\
+\bottomrule
+\end{tabular}
+\caption{Các lệnh của client theo thứ tự chạy thử.}
+\label{tab:lenh-client}
+\end{table}
+
+Khi chạy thử, cần lưu ý:
+
+\begin{itemize}
+  \item Link chứa dấu \texttt{\#} nên phải đặt trong dấu nháy kép.
+  \item Lệnh nào cần khóa (\texttt{upload}, \texttt{download}, \texttt{share}, \texttt{send}, mở một phong bì) đều hỏi lại mật khẩu, vì khóa chủ không được ghi ra đĩa.
+  \item Trước khi \texttt{send}, người nhận phải đăng ký và đăng nhập ít nhất một lần để có khóa. Đặt \texttt{NOTES\_SESSION} thành một tên tệp khác trước khi chạy lệnh của Bob.
+  \item Để chạy toàn bộ kiểm thử, đặt \texttt{NOTES\_STRICT} bằng 1 rồi chạy \texttt{cargo test} (Mục~\ref{sec:kiem-thu}).
+\end{itemize}
+
+Các bước trên đã được chạy lại ngày 29/12/2026 trên Windows~11 với Rust 1.100.1, từ một thư mục vừa giải nén và kho thư viện của Cargo còn trống. Lần biên dịch đầu mất 1~phút 49~giây, gồm cả thời gian tải thư viện, và không có cảnh báo. Đây vẫn là máy đã dùng để phát triển, chưa phải một máy hoàn toàn mới.
 
 \subsection{Các chức năng đã triển khai}
 
-% TODO: bảng đối chiếu từng yêu cầu của đề với chức năng đã làm và người phụ trách.
-\begin{table}[h!]
+Bảng~\ref{tab:chuc-nang} đối chiếu yêu cầu của đề với chức năng đã làm. Phần thiết kế nằm ở Mục~\ref{sec:thiet-ke}, kết quả kiểm thử từng nhóm ở Bảng~\ref{tab:kiem-thu}.
+
+\begin{table}[!htbp]
 \centering
 \small
-\begin{tabular}{@{}p{4.2cm}p{6.5cm}p{2.5cm}@{}}
+\begin{tabular}{@{}p{3.4cm}p{8.8cm}p{2.2cm}@{}}
 \toprule
 \textbf{Yêu cầu của đề} & \textbf{Chức năng đã làm} & \textbf{Trạng thái} \\
 \midrule
-Xác thực người dùng & Đăng ký, đăng nhập, mật khẩu băm, phiên bằng JWT & \todo{ai}{điền} \\
-Mã hóa/giải mã ghi chú & Mã hóa ở client, mỗi ghi chú một khóa & \todo{ai}{điền} \\
-Giao diện điều khiển & Liệt kê, hủy chia sẻ, xóa ghi chú & \todo{ai}{điền} \\
-Giới hạn thời gian truy cập & Link tạm thời, hạn dùng, số lượt, thu hồi & \todo{ai}{điền} \\
-Mã hóa đầu-cuối & Trao đổi khóa, khóa phiên hủy sau khi dùng & \todo{ai}{điền} \\
+\raggedright Xác thực người dùng & Đăng ký và đăng nhập. Lưu hash Argon2id có salt riêng và pepper. Phiên làm việc bằng JWT hạn 15 phút. & Hoàn thành \\
+\raggedright Mã hóa và giải mã ghi chú & Mã hóa AES-256-GCM ở client trước khi tải lên. Mỗi ghi chú một khóa ngẫu nhiên. Giải mã được ghi chú của mình và ghi chú được chia sẻ. & Hoàn thành \\
+\raggedright Giao diện điều khiển chương trình & Dòng lệnh: liệt kê ghi chú và link, hủy chia sẻ, xóa ghi chú. & Hoàn thành \\
+\raggedright Giới hạn thời gian truy cập & Tạo và kiểm tra link tạm thời. Máy chủ từ chối link hết hạn, hết lượt hoặc đã thu hồi, và tự xóa bản ghi link hết hạn mỗi 30 giây. & Hoàn thành \\
+Mã hóa đầu-cuối & Trao đổi khóa X25519 giữa hai người dùng. Mỗi lần gửi một khóa phiên mới, xóa sau khi dùng. & Hoàn thành \\
 \bottomrule
 \end{tabular}
-\caption{Đối chiếu yêu cầu của đề với chức năng đã triển khai}
+\caption{Đối chiếu yêu cầu của đề với chức năng đã triển khai.}
 \label{tab:chuc-nang}
 \end{table}
 
+Khi link hết hạn, máy chủ chỉ xóa bản ghi chia sẻ. Bản mã của ghi chú vẫn ở lại cho đến khi chủ ghi chú xóa, vì chủ vẫn cần đọc ghi chú của mình.
+
 \subsection{Tính năng nâng cao}
 
-\todo{ai}{liệt kê nếu có (ví dụ yêu cầu đăng nhập khi mở link, giới hạn số lượt, dấu vân tay khóa); nếu không có thì ghi rõ là không có.}
+Ngoài yêu cầu cơ bản, nhóm làm thêm:
+
+\begin{itemize}
+  \item \textbf{Điều kiện của link:} giới hạn số lượt mở, bắt buộc đăng nhập và thu hồi trước hạn. Người chưa đăng nhập mở link loại này không làm tốn lượt.
+  \item \textbf{Xác thực người gửi đầu-cuối:} khóa phiên trộn thêm khóa dài hạn của người gửi, nên người khác không giả danh được khi người nhận đã đối chiếu dấu vân tay khóa.
+  \item \textbf{Dấu vân tay khóa:} client in dấu vân tay của người nhận và chỉ gửi sau khi người dùng xác nhận.
+  \item \textbf{Dùng được trên nhiều máy:} khóa bí mật dài hạn được bọc bằng khóa chủ rồi mới lưu trên máy chủ. Người dùng chỉ cần mật khẩu để đọc lại ghi chú ở máy khác.
+  \item \textbf{Chống dò tài khoản:} tên không tồn tại vẫn nhận salt giả cố định; sai tên và sai mật khẩu báo cùng một lỗi; mỗi địa chỉ IP bị giới hạn số lần thử.
+  \item \textbf{Chống quá tải:} giới hạn kích thước, thời gian và số kết nối của từng client (Mục~\ref{sec:sap-may-chu}).
+\end{itemize}
+
+Nhóm chưa làm HTTPS và giao diện đồ họa; lý do và hướng cải tiến nằm ở Mục~\ref{sec:cai-tien}.
