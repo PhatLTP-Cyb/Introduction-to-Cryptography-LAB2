@@ -36,7 +36,7 @@ Mã hóa và giải mã & Mã hóa rồi giải mã đúng; nonce mới mỗi l�
 Giới hạn truy cập & Link hợp lệ; đúng lúc hết hạn là hết hạn; hết lượt; thu hồi; thứ tự kiểm tra; token ngẫu nhiên đủ dài và không trùng; khóa nằm sau dấu \#; URL sai định dạng bị từ chối; link yêu cầu đăng nhập không tốn lượt khi chưa đăng nhập; lưu rồi nạp lại vẫn giữ cờ yêu cầu đăng nhập & 24/24 đạt \\
 Mã hóa đầu-cuối & Hai bên ra cùng khóa phiên; khóa phiên phụ thuộc ngữ cảnh; bên thứ ba không tính được; từ chối khóa bậc thấp; dấu vân tay; xác thực người gửi; chuyển khóa ghi chú qua phong bì, kể cả qua máy chủ; vector RFC 7748 & 43/43 đạt \\
 Tích hợp client--server & Chạy chương trình client thật với máy chủ thật: tải lên, tải về, xóa, chia sẻ bằng link, gửi và nhận đầu-cuối & 6/6 đạt \\
-An ninh & Tệp dữ liệu của máy chủ, tệp phiên và đầu ra của client không chứa mật khẩu, nội dung ghi chú hay khóa ghi chú & 1/1 đạt \\
+An ninh & Tệp dữ liệu của máy chủ và tệp phiên không chứa mật khẩu, nội dung ghi chú hay khóa ghi chú; đầu ra của client không chứa mật khẩu hay nội dung ghi chú & 1/1 đạt \\
 Đơn vị khác & Test nằm ngay trong mã nguồn thư viện & 3/3 đạt \\
 \midrule
 \textbf{Tổng} & & \textbf{129/129 đạt} \\
@@ -66,11 +66,11 @@ Môi trường chạy:
 Kiểm thử tích hợp chạy chương trình \texttt{client} thật với máy chủ thật trên cổng ngẫu nhiên, như người dùng gõ lệnh. Các kịch bản gồm:
 
 \begin{itemize}
-  \item tải lên, liệt kê, tải về, xóa ghi chú;
-  \item chia sẻ bằng link đến khi hết lượt hoặc bị thu hồi;
-  \item link yêu cầu đăng nhập;
-  \item từ chối tệp quá lớn và địa chỉ HTTPS;
-  \item gửi và nhận ghi chú đầu-cuối, có đối chiếu dấu vân tay.
+  \item Tải lên, liệt kê, tải về, xóa ghi chú.
+  \item Chia sẻ bằng link đến khi hết lượt hoặc bị thu hồi.
+  \item Link yêu cầu đăng nhập.
+  \item Từ chối tệp quá lớn và địa chỉ HTTPS.
+  \item Gửi và nhận ghi chú đầu-cuối, có đối chiếu dấu vân tay.
 \end{itemize}
 
 \paragraph{Bằng chứng máy chủ không đọc được ghi chú.} Test an ninh (Hình~\ref{fig:test-an-ninh}) dựng máy chủ có tệp dữ liệu, rồi chạy client để đăng ký, đăng nhập, tải lên một ghi chú chứa chuỗi bí mật và tạo link. Sau đó test quét ba nơi:
@@ -98,7 +98,7 @@ Kiểm thử tích hợp chạy chương trình \texttt{client} thật với má
   \draw[->] (srv) -- node[right]{ghi} (fsrv);
   \draw[->] (cli) -- node[right]{ghi} (fses);
   \draw[->] (cli) -- (fout);
-  \draw[->, thick] (test) -- node[left, align=right]{quét tìm mật khẩu,\\nội dung, khóa} (fout);
+  \draw[->, thick] (test) -- node[left, align=right]{quét tìm\\bí mật} (fout);
   \draw[->, thick] (test.south east) -- (fses.north west);
   \draw[->, thick] (test.south east) to[bend left=12] (fsrv.north west);
 \end{tikzpicture}
@@ -109,10 +109,10 @@ Kiểm thử tích hợp chạy chương trình \texttt{client} thật với má
 Ngoài ra nhóm có script \texttt{scripts/kiem-tra-truoc-khi-nop.ps1}:
 
 \begin{itemize}
-  \item dịch không cảnh báo và chạy toàn bộ test;
-  \item đóng gói theo danh sách tệp của git, loại tệp phiên và dữ liệu chạy thử;
-  \item quét giá trị bí mật thật trong zip;
-  \item giải nén zip rồi dịch lại để mô phỏng một máy khác.
+  \item Dịch không cảnh báo và chạy toàn bộ test.
+  \item Đóng gói theo danh sách tệp của git, loại tệp phiên và dữ liệu chạy thử.
+  \item Quét giá trị bí mật thật trong zip.
+  \item Giải nén zip rồi dịch lại để mô phỏng một máy khác.
 \end{itemize}
 
 \subsection{Hạn chế của kiểm thử}
