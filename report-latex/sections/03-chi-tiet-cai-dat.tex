@@ -1,35 +1,265 @@
 % ============================================================
 % Báo cáo mục 3: Chi tiết cài đặt
-% Người viết: chờ nhóm bỏ phiếu. Nguồn tham khảo nằm trong references.bib (BibTeX).
+% Người viết: Trần Hoàng Nhi. Nguồn tham khảo nằm trong references.bib (BibTeX).
 % Đề 2.2: "Giải thích các trick hay những phần optimize NẾU CÓ trong quá trình thực hiện,
 %          nêu lý do và kết quả thực tiễn (như nhanh hơn hay tốn ít dữ liệu hơn bao nhiêu phần trăm)."
-% Nếu không có tối ưu nào thì ghi rõ; đừng bịa. KHÔNG chèn mã nguồn.
-% Chỉ ghi số đo lấy từ lần chạy thật: ghi commit, máy, ngày chạy.
-% Dòng "% KIEM CHUNG" là chỗ phải đối chiếu lại trước khi nộp.
+% KHÔNG chèn mã nguồn. Mọi số liệu đã đối chiếu với mã tại commit beb3d32 và báo cáo L6/L6b.
 % ============================================================
 
 \section{Chi tiết cài đặt}
+\emergencystretch=3em
 \label{sec:chi-tiet}
 
 \subsection{Lựa chọn mật mã và lý do}
 
-% TODO: mỗi lựa chọn nêu LÝ DO (giảng viên sẽ hỏi). Gợi ý các điểm:
-% - AES-GCM so với ECB, CBC, CTR (bí mật + toàn vẹn trong một thao tác); độ dài nonce, tag; AAD gắn note_id.
-% - Dẫn xuất hai giá trị độc lập từ mật khẩu: login_secret và master_key; vì sao không gửi mật khẩu gốc.
-% - Tham số Argon2id đã chọn (bộ nhớ, số vòng, song song) và vì sao; so với khuyến nghị OWASP.
-% - Bọc khóa ghi chú bằng master_key; vì sao mỗi ghi chú một khóa.
-\todo{ai}{viết các lựa chọn mật mã và lý do; thêm 1 đoạn lý do chọn Rust, lấy ý từ PhanCongCongViec.md mục 12.}
+Toàn bộ các hàm mật mã lõi của đồ án được xây dựng bằng cách ghép các thư viện RustCrypto/dalek chuẩn thay vì tự cài đặt thuật toán nguyên thủy. Bảng tên và phiên bản thư viện cùng sơ đồ luồng tổng quát đã được trình bày ở Mục~\ref{sec:thiet-ke} (Bảng~\ref{tab:thu-vien}); phần dưới đây giải thích lý do kỹ thuật của từng lựa chọn.
+
+\paragraph{Mã hóa đối xứng có xác thực (AES-256-GCM).}
+\begin{itemize}
+  \item \textbf{Lý do chọn:} ECB để lộ mẫu dữ liệu; CBC và CTR chỉ bảo đảm bí mật, không tự phát hiện sửa đổi. AES-256-GCM~\cite{nist80038d,rfc5116} là chế độ AEAD, bảo đảm cả bí mật lẫn toàn vẹn trong một thao tác.
+  \item \textbf{Tham số:} khóa 256 bit; \emph{nonce} ngẫu nhiên 12 byte sinh mới cho mỗi lần mã hóa từ bộ sinh ngẫu nhiên của hệ điều hành; \emph{tag} 16 byte.
+  \item \textbf{Định dạng:} phần phụ trội cố định là \textbf{29 byte} (Hình~\ref{fig:dinh-dang-blob}).
+  \item \textbf{Chống tráo đổi:} dữ liệu xác thực kèm theo (AAD) gồm byte phiên bản và \texttt{note\_id}, nên máy chủ không thể đổi bản mã giữa hai ghi chú hay sửa byte phiên bản mà không bị phát hiện.
+  \item \textbf{Khi giải mã:} blob ngắn hơn 29 byte, sai phiên bản, sai khóa, sai AAD hoặc bị sửa đều bị từ chối bằng lỗi mật mã, không trả về dữ liệu.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, f/.style={draw, minimum height=7mm, anchor=west, inner sep=0pt}]
+\node[anchor=east] at (-0.2,0) {Blob ghi chú};
+\node[f, minimum width=1.6cm] (v) at (0,0) {phiên bản};
+\node[f, minimum width=2.2cm] (n) at (v.east) {nonce};
+\node[f, minimum width=4.6cm, fill=gray!15] (c) at (n.east) {bản mã ($n$ byte)};
+\node[f, minimum width=2.2cm] (g) at (c.east) {tag};
+\node[below=0pt of v] {1}; \node[below=0pt of n] {12}; \node[below=0pt of c] {$n$}; \node[below=0pt of g] {16};
+\node[anchor=east] at (-0.2,-1.5) {Khóa đã bọc};
+\node[f, minimum width=1.6cm] (v2) at (0,-1.5) {phiên bản};
+\node[f, minimum width=2.2cm] (n2) at (v2.east) {nonce};
+\node[f, minimum width=4.6cm, fill=gray!15] (c2) at (n2.east) {khóa đã mã hóa};
+\node[f, minimum width=2.2cm] (g2) at (c2.east) {tag};
+\node[below=0pt of v2] {1}; \node[below=0pt of n2] {12}; \node[below=0pt of c2] {32}; \node[below=0pt of g2] {16};
+\end{tikzpicture}
+\caption{Định dạng blob và khóa đã bọc (đơn vị byte).}
+\label{fig:dinh-dang-blob}
+\end{figure}
+
+\paragraph{Mỗi ghi chú một khóa riêng và bọc khóa.}
+\begin{itemize}
+  \item Mỗi lần tải lên, client sinh một khóa ghi chú (\texttt{note\_key}) 256 bit độc lập, rồi bọc khóa này bằng khóa chủ (\texttt{master\_key}), hoặc bằng khóa phiên khi chia sẻ đầu-cuối, cũng bằng AES-256-GCM.
+  \item \textbf{Lợi ích 1:} chia sẻ riêng từng ghi chú qua link hoặc phong bì mà không tiết lộ khóa chủ.
+  \item \textbf{Lợi ích 2:} số lần dùng nonce trên mỗi khóa rất thấp, xa ngưỡng $2^{32}$ của NIST SP 800-38D cho IV ngẫu nhiên 96 bit~\cite{nist80038d}.
+  \item \textbf{Tách miền:} AAD của bản bọc là \texttt{0x01} nối với \texttt{keywrap:\{note\_id\}}, khác với AAD của nội dung. Bản bọc dài cố định \textbf{61 byte}.
+\end{itemize}
+
+\paragraph{Tách độc lập \texttt{login\_secret} và \texttt{master\_key}.}
+\begin{itemize}
+  \item \textbf{Vấn đề:} nếu gửi mật khẩu gốc, hoặc dùng một giá trị cho cả đăng nhập lẫn mã hóa, máy chủ tự tính được khóa chủ và giải mã mọi ghi chú.
+  \item \textbf{Cách làm:} mật khẩu và \emph{salt} 16 byte đi qua Argon2id~\cite{rfc9106}, rồi HKDF-SHA256~\cite{rfc5869} tách thành hai khóa 32 byte bằng hai nhãn khác nhau (Hình~\ref{fig:phan-cap-khoa}).
+  \item \textbf{Kết quả:} biết \texttt{login\_secret} không suy ra được \texttt{master\_key}.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex, b/.style={draw, rounded corners, align=center, minimum height=8mm, minimum width=3cm}, k/.style={b, fill=gray!15}]
+\node[b] (pw) at (0,0) {mật khẩu + salt};
+\node[b] (kdf) at (0,-1.4) {Argon2id, rồi HKDF};
+\node[k] (ls) at (-3.6,-2.8) {\texttt{login\_secret}};
+\node[k] (mk) at (2.4,-2.8) {\texttt{master\_key}};
+\node[b] (sv) at (-3.6,-4.6) {máy chủ: Argon2id\\+ pepper};
+\node[k] (nk) at (0.4,-4.6) {\texttt{note\_key}\\(mỗi ghi chú)};
+\node[k] (x) at (4.6,-4.6) {khóa bí mật\\X25519};
+\node[b] (blob) at (0.4,-6.4) {blob ghi chú};
+\draw[->] (pw) -- (kdf);
+\draw[->] (kdf) -- (ls);
+\draw[->] (kdf) -- (mk);
+\draw[->] (ls) -- node[left]{gửi đi} (sv);
+\draw[->] (mk) -- node[left]{bọc} (nk);
+\draw[->] (mk) -- node[right]{bọc} (x);
+\draw[->] (nk) -- node[right]{mã hóa} (blob);
+\end{tikzpicture}
+\caption{Phân cấp khóa: chỉ \texttt{login\_secret} và các bản đã mã hóa rời khỏi client.}
+\label{fig:phan-cap-khoa}
+\end{figure}
+
+\paragraph{Tham số Argon2id so với khuyến nghị OWASP.}
+Nhóm chọn Argon2id phiên bản \texttt{0x13} cho cả hai phía vì đây là biến thể được khuyến nghị hiện nay để chống tấn công bằng GPU/ASIC song song lẫn tấn công kênh kề~\cite{rfc9106,owasp-passwords}:
+\begin{itemize}
+  \item \textbf{Phía client (dẫn xuất khóa):} $m = 64$~MiB ($65.536$~KiB), $t = 3$ vòng lặp, $p = 4$ làn song song, đầu ra 32 byte. Cấu hình này khớp phương án 2 trong RFC~9106 mục~4~\cite{rfc9106} và mạnh hơn mức tối thiểu OWASP khuyến nghị ($19$~MiB, $t = 2$, $p = 1$)~\cite{owasp-passwords}.
+  \item \textbf{Phía server (lưu băm \texttt{login\_secret}):} $m = 19$~MiB, $t = 2$, $p = 1$ (tham số mặc định của thư viện \texttt{argon2}), đúng mức tối thiểu của OWASP~\cite{owasp-passwords}. Lớp băm này nhằm bảo vệ khi tệp dữ liệu bị lộ, kết hợp \emph{pepper} qua trường bí mật (\emph{secret}) có sẵn của Argon2id~\cite{rfc9106}. \texttt{login\_secret} không ngẫu nhiên hơn mật khẩu sinh ra nó, nên sức chống dò vẫn phụ thuộc độ mạnh của mật khẩu, chi phí Argon2id ở cả hai phía và việc giữ kín \emph{pepper}.
+\end{itemize}
+
+\paragraph{Trao đổi khóa đầu-cuối (X25519 + HKDF-SHA256).}
+\begin{itemize}
+  \item \textbf{Lý do chọn X25519:} tự cài Diffie--Hellman trên $\mathbb{Z}_p^*$ với số nguyên tố an toàn lớn (như Lab~01) dễ cấu hình sai. Nhóm dùng Curve25519~\cite{rfc7748} qua \texttt{x25519-dalek 3.0.0}: khóa chỉ 32 byte, độ an toàn hơi dưới 128 bit (RFC~7748 mục~7).
+  \item \textbf{Dẫn xuất khóa phiên:} bí mật Diffie--Hellman luôn đi qua HKDF-SHA256~\cite{rfc5869}, không bỏ bước Extract.
+  \item \textbf{Ngữ cảnh:} gồm mã ghi chú, người gửi, người nhận, mỗi trường có tiền tố độ dài 4 byte, tránh nhập nhằng ranh giới chuỗi và phân biệt chiều gửi--nhận.
+\end{itemize}
+
+\paragraph{Tình trạng kiểm toán độc lập của thư viện mật mã.}
+\begin{itemize}
+  \item \texttt{aes-gcm}: có báo cáo của NCC Group (02/2020) cho phiên bản cũ hơn \texttt{0.11.1}.
+  \item \texttt{curve25519-dalek} và \texttt{x25519-dalek}: báo cáo Quarkslab (08/2019) cho phiên bản cũ hơn, trong đó \texttt{x25519-dalek} chỉ được xem lướt.
+  \item \texttt{curve25519-dalek} khóa ở \texttt{5.1.0}, đã vá lỗi AVX-512 \texttt{RUSTSEC-2026-0620} (lỗi này không ảnh hưởng phép nhân theo tọa độ $x$ của X25519).
+  \item \texttt{argon2}, \texttt{hkdf}, \texttt{sha2}, \texttt{getrandom}, \texttt{zeroize}, \texttt{base64}: nhóm \emph{chưa tìm thấy} báo cáo kiểm toán độc lập riêng cho phiên bản đang dùng.
+\end{itemize}
+
+\paragraph{Lý do chọn ngôn ngữ Rust.}
+Lý do chính đã nêu ở Mục~\ref{sec:thiet-ke}. Khi cài đặt, việc cố định phiên bản qua \texttt{Cargo.lock} giúp đối chiếu thư viện trong báo cáo, còn gói \texttt{zeroize} cho phép chủ động ghi đè bộ nhớ chứa khóa (trong giới hạn nêu ở cuối mục sau). Đổi lại, thời gian biên dịch lần đầu lâu hơn và cần làm quen với \emph{borrow checker}.
 
 \subsection{Các điểm đáng chú ý khi cài đặt}
 
-% TODO: mỗi người thêm điểm thuộc phần mình:
-% - Xác thực: JWT cố định thuật toán, kiểm tra hạn theo `now` truyền vào, lỗi đăng nhập không lộ tên.
-% - Link: khóa nằm sau dấu #; thứ tự kiểm tra thu hồi, hết hạn, hết lượt; dọn dữ liệu hết hạn.
-% - E2E: khóa tạm bị xóa sau khi dùng; từ chối khóa công khai bậc thấp; dấu vân tay.
-\todo{cả nhóm}{mỗi người viết điểm đáng chú ý thuộc phần mình.}
+\paragraph{Đăng nhập và token.}
+\begin{itemize}
+  \item \textbf{JWT:} cố định \texttt{HS256}~\cite{rfc7519}, từ chối \texttt{alg: none} và thuật toán khác; bắt buộc có \texttt{sub} và \texttt{exp}.
+  \item \textbf{Thời gian:} hạn được so với mốc \texttt{now} truyền vào (sai số 0, \texttt{now == exp} là hết hạn), nên kiểm thử tái lập được.
+  \item \textbf{Chống dò tên:} tên không tồn tại vẫn nhận \emph{salt} giả cố định 16 byte, sinh từ HKDF(pepper, tên), và máy chủ vẫn chạy Argon2id trên một hash giả. Sai tên và sai mật khẩu báo cùng một lỗi.
+  \item \textbf{Chuỗi PHC:} chỉ chấp nhận tiền tố \texttt{\$argon2id\$} để tránh hạ cấp thuật toán; so sánh hằng thời gian bằng hàm của thư viện.
+  \item \textbf{Bí mật:} \emph{pepper} và khóa ký JWT chỉ đọc từ biến môi trường.
+\end{itemize}
+
+\paragraph{Lớp HTTP và lưu trữ.}
+\begin{itemize}
+  \item \textbf{Phân tích yêu cầu:} dùng \texttt{std::net} và \texttt{httparse 1.10.1}. Nhóm không dùng \texttt{tiny\_http 0.12} vì một \texttt{Content-Length} quá lớn có thể làm sập tiến trình và thư viện không đặt thời gian chờ đọc.
+  \item \textbf{Giới hạn kết nối:} tối đa 256 đồng thời, 16 mỗi địa chỉ IP; có thời hạn đọc và gửi; thân yêu cầu tối đa 32~MiB.
+  \item \textbf{Giới hạn tốc độ:} \texttt{/register} và \texttt{/login} cho 10 lần thất bại, 60 lần thử mỗi IP trong 60 giây.
+  \item \textbf{Ghi log:} không giải mã \texttt{\%} trong đường dẫn; token chia sẻ được che thành \texttt{<token>}.
+  \item \textbf{Lưu an toàn:} ghi tệp tạm, \texttt{sync\_all} rồi đổi tên; lỗi ghi thì khôi phục bộ nhớ từ tệp cũ.
+\end{itemize}
+
+\paragraph{Chia sẻ bằng link tạm thời.}
+\begin{itemize}
+  \item \textbf{Khóa nằm ở \emph{fragment}:} khóa ghi chú mã hóa base64url không đệm, đặt sau dấu \texttt{\#} nên không gửi lên máy chủ.
+  \item \textbf{Kiểm tra URL ở client:} đúng một dấu \texttt{\#}, không có phần \texttt{?}, khóa đúng 32 byte và ở dạng chuẩn.
+  \item \textbf{Thứ tự ở máy chủ} (Hình~\ref{fig:mo-link}): xác thực trước, đếm lượt xem ở bước cuối để không mất lượt oan. Hệ quả: link yêu cầu đăng nhập đã hết hạn nhưng chưa bị dọn sẽ trả \texttt{401} (không phải \texttt{410}) cho người chưa đăng nhập.
+  \item \textbf{Dọn dữ liệu:} luồng nền chạy mỗi 30 giây, giữ lý do (không kèm dữ liệu hay khóa) trong 24 giờ để trả \texttt{410} thay vì \texttt{404}.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex, b/.style={draw, align=center, minimum width=6.2cm, minimum height=7mm}, e/.style={draw, fill=gray!15, minimum width=2.6cm, minimum height=7mm}]
+\node[b, rounded corners] (s) at (0,0) {\texttt{GET /s/<token>}};
+\node[b] (a) at (0,-1.2) {bản ghi còn không?};
+\node[b] (b) at (0,-2.4) {nếu link yêu cầu: token phiên hợp lệ?};
+\node[b] (c) at (0,-3.6) {ghi chú còn không?};
+\node[b] (d) at (0,-4.8) {thu hồi $\rightarrow$ hết hạn $\rightarrow$ hết lượt};
+\node[b, rounded corners] (ok) at (0,-6.0) {tăng lượt xem, trả blob (\texttt{200})};
+\node[e] (e1) at (5.6,-1.2) {\texttt{410} / \texttt{404}};
+\node[e] (e2) at (5.6,-2.4) {\texttt{401}};
+\node[e] (e3) at (5.6,-3.6) {\texttt{404}};
+\node[e] (e4) at (5.6,-4.8) {\texttt{410}};
+\foreach \x/\y in {s/a,a/b,b/c,c/d,d/ok} \draw[->] (\x) -- (\y);
+\foreach \x/\y in {a/e1,b/e2,c/e3,d/e4} \draw[->] (\x) -- (\y);
+\end{tikzpicture}
+\caption{Thứ tự kiểm tra khi mở link (nhánh ngang là trường hợp bị từ chối).}
+\label{fig:mo-link}
+\end{figure}
+
+\paragraph{Mã hóa đầu-cuối: khóa và xác thực người gửi.}
+\begin{itemize}
+  \item \textbf{Khóa tĩnh:} cặp X25519 dài hạn được tạo trong lệnh \texttt{login} nếu tài khoản chưa có. Khóa bí mật được bọc bằng \texttt{master\_key} với định danh \texttt{e2e-identity:<username>}; mã ghi chú không được chứa dấu \texttt{:} nên hai miền không trùng nhau.
+  \item \textbf{Kiểm tra lại:} client luôn tính lại khóa công khai từ khóa bí mật vừa gỡ bọc và so với giá trị máy chủ trả về.
+  \item \textbf{Xác thực kiểu HPKE Auth:} \texttt{send} và \texttt{inbox} kết hợp hai phép Diffie--Hellman dưới nhãn riêng \texttt{securenotes-v1-e2e-auth} (Hình~\ref{fig:khoa-phien}).
+  \item \textbf{Điểm bậc thấp:} cả hai kết quả đều được kiểm tra \texttt{was\_contributory}, không rút gọn đường chạy.
+  \item \textbf{Không có TOFU:} client không ghi nhớ khóa đã xác nhận; mỗi lần \texttt{send} đều in dấu vân tay (SHA-256 cắt 128 bit) và bắt người dùng xác nhận.
+  \item \textbf{Giới hạn:} chỉ xác thực được người gửi khi người nhận đối chiếu dấu vân tay qua kênh khác; còn rủi ro \emph{Key Compromise Impersonation} (KCI) khi lộ khóa nhận, và không có bí mật chuyển tiếp nếu khóa tĩnh của người nhận bị lộ.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex, b/.style={draw, rounded corners, align=center, minimum height=8mm, minimum width=4.4cm}, k/.style={b, fill=gray!15}]
+\node[b] (d1) at (-3,0) {DH(khóa tạm, $B$)};
+\node[b] (d2) at (3,0) {DH(khóa tĩnh gửi $a$, $B$)};
+\node[b] (h) at (0,-1.5) {HKDF-SHA256\\nhãn, $E$, $A$, $B$, ngữ cảnh};
+\node[k] (sk) at (0,-3.0) {khóa phiên};
+\node[b] (w) at (0,-4.5) {bọc \texttt{note\_key} vào phong bì};
+\draw[->] (d1) -- (h);
+\draw[->] (d2) -- (h);
+\draw[->] (h) -- (sk);
+\draw[->] (sk) -- (w);
+\end{tikzpicture}
+\caption{Khóa phiên có xác thực người gửi (phía gửi). $E$, $A$, $B$ là khóa công khai tạm, của người gửi và người nhận.}
+\label{fig:khoa-phien}
+\end{figure}
+
+\paragraph{API khóa và phong bì phía máy chủ.}
+\begin{itemize}
+  \item \texttt{PUT /keys}: lấy tên người dùng từ token, kiểm độ dài (khóa công khai 32 byte, khóa bọc 61 byte), không cho ghi đè (\texttt{409}).
+  \item \texttt{GET /keys/\{user\}}: chỉ trả \texttt{wrapped\_secret\_key} cho chính chủ.
+  \item \texttt{POST /envelopes}: người gửi luôn lấy từ token; chặn tự gửi; mã phong bì ngẫu nhiên 128 bit do máy chủ sinh.
+  \item \textbf{Trần số phong bì:} 32 mỗi cặp gửi--nhận, 256 mỗi người nhận. Mã \texttt{429} ở đây nghĩa là đầy hộp thư, không phải giới hạn tần suất.
+\end{itemize}
+
+\paragraph{Phía client.}
+\begin{itemize}
+  \item Giữ \texttt{master\_key} trong bộ nhớ, hỏi lại mật khẩu (nhập ẩn qua \texttt{rpassword}) ở mỗi lệnh cần khóa.
+  \item Giới hạn tệp khoảng 24~MiB (\texttt{25.161.728} byte), chừa phần nở 4/3 của base64 trong trần 32~MiB của máy chủ.
+  \item \texttt{ureq} tắt TLS mặc định để không kéo phụ thuộc cần trình biên dịch C (\texttt{aws-lc-sys}); chỉ nhận địa chỉ \texttt{http://}.
+  \item Lọc ký tự điều khiển trước khi in chuỗi từ máy chủ; tệp phiên đặt quyền \texttt{0600} trên Unix; không ghi đè tệp có sẵn khi tải về.
+\end{itemize}
+
+\paragraph{Giới hạn xóa khóa khỏi bộ nhớ.}
+Khóa tạm, khóa phiên, khóa ghi chú và bộ đệm trung gian được bọc trong \texttt{Zeroizing}. Tuy nhiên nhóm \emph{không khẳng định} mọi bản sao đều đã bị xóa:
+\begin{itemize}
+  \item bộ nhớ nội bộ do Argon2id cấp phát không được nhóm xóa;
+  \item lịch khóa AES và trạng thái GHASH trong \texttt{Aes256Gcm} còn lại vì chưa bật feature \texttt{zeroize} của \texttt{aes-gcm};
+  \item một số hàm trả về mảng \texttt{[u8; 32]} trần nên có thể còn bản sao trên ngăn xếp.
+\end{itemize}
 
 \subsection{Tối ưu hóa và kết quả thực tế}
 
-% TODO: nếu có đo (ví dụ thời gian Argon2id theo tham số, thời gian mã hóa tệp 1 MB, 100 MB),
-% ghi bảng số đo thật. Nếu không tối ưu gì thì viết thẳng: nhóm không tối ưu hóa, và vì sao chấp nhận được.
-\todo{ai}{ghi số đo thật hoặc nêu rõ không có tối ưu hóa.}
+Nhóm chủ động không tự viết tối ưu hóa cấp thấp cho thuật toán mật mã để tránh sai sót bảo mật. Tuy nhiên, có một số phép đo và tính toán định lượng đáng ghi nhận về hiệu năng và dung lượng.
+
+\paragraph{Đo lường tham số Argon2id và feature \texttt{parallel}.}
+Để chọn cấu hình Argon2id hợp lý phía client, nhóm viết một chương trình đo độc lập (biên dịch \texttt{--release}) đo 3 bộ tham số và thử nghiệm thêm feature \texttt{parallel} của \texttt{argon2 0.6.0}. Kết quả (mỗi bộ 1 lần khởi động + 10 lần đo) được tóm tắt trong Bảng~\ref{tab:argon2-bench}.
+
+% KIEM CHUNG: Số liệu từ nhi-local/reports/L6-argon2-bench.md (ngày 19/12/2026) và L6-run1/run2-parallel-stdout.log.
+% Máy đo: Intel Core i7-1165G7 @ 2.80GHz (4C/8T), RAM ~7,79 GiB, cắm điện AC, rustc 1.100.1, profile --release.
+% Commit repo: crate đo độc lập nhi-local/bench-argon2/, tệp L6 không ghi commit repo (argon2 0.6.0 khớp Cargo.lock).
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccrrrr@{}}
+\toprule
+\textbf{Bộ} & \textbf{$m$ (MiB)} & \textbf{$t$} & \textbf{$p$} & \textbf{Parallel} & \textbf{Min (ms)} & \textbf{Trung vị (ms)} & \textbf{Max (ms)} \\
+\midrule
+A (mặc định crate) & 19 & 2 & 1 & Tắt & 18,79 & 19,62 & 20,24 \\
+B & 46 & 1 & 1 & Tắt & 28,60 & 29,85 & 31,19 \\
+C (đang dùng) & 64 & 3 & 4 & Tắt & 105,94 & 109,38 & 156,07 \\
+C (thử nghiệm) & 64 & 3 & 4 & Bật & 56,00 & 58,48 & 60,87 \\
+\bottomrule
+\end{tabular}
+\caption{Thời gian tính \texttt{Argon2::hash\_password\_into} ở chế độ \texttt{--release} (10 mẫu/bộ, $i7\text{-}1165G7$, 19/12/2026).}
+\label{tab:argon2-bench}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, x=0.075cm]
+\foreach \y/\name/\v/\lab in {0/{A (19 MiB)}/19.62/{19,62}, -0.8/{B (46 MiB)}/29.85/{29,85}, -1.6/{C, tắt parallel}/109.38/{109,38}, -2.4/{C, bật parallel}/58.48/{58,48}} {
+  \node[anchor=east] at (-1,\y) {\name};
+  \fill[gray!50] (0,\y-0.22) rectangle (\v,\y+0.22);
+  \node[anchor=west] at (\v,\y) {\lab\ ms};
+}
+\draw (0,0.4) -- (0,-2.8);
+\end{tikzpicture}
+\caption{Thời gian trung vị của Argon2id theo cấu hình (càng ngắn càng nhanh).}
+\label{fig:argon2-bench}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Đo được:} bật \texttt{parallel} giảm trung vị bộ C từ \textbf{109,38~ms} xuống \textbf{58,48~ms} (giảm \textbf{46,5\%}, nhanh hơn \textbf{1,87$\times$}).
+  \item \textbf{Quyết định không bật:} feature này kéo thêm \texttt{rayon 1.12.0} và 5 crate phụ thuộc, trong khi khoảng 109~ms mỗi lần đăng nhập là chấp nhận được.
+  \item \textbf{Vai trò của $p$:} khi tắt \texttt{parallel}, các làn chạy tuần tự, một lần đo bổ sung cho $p=4$ là 108,79~ms, gần bằng $p=1$ là 107,66~ms. Nhóm giữ $p=4$ theo RFC~9106 mục~4.
+\end{itemize}
+
+Ngoài ra, ở cấu hình biên dịch gỡ lỗi (\texttt{dev profile}), tệp \texttt{Cargo.toml} bật tối ưu \texttt{opt-level = 3} riêng cho hai crate \texttt{argon2} và \texttt{blake2} để quá trình chạy thử và kiểm thử nhanh hơn mà không làm đổi kết quả tính toán hay cấu hình gỡ lỗi của mã nguồn đồ án.
+
+\paragraph{Chi phí dữ liệu khi chia sẻ E2E (tính toán).}
+Các con số dưới đây được \textbf{tính toán trực tiếp từ định dạng gói trong mã nguồn} (không phải số đo thực nghiệm trên mạng) cho một ghi chú có bản rõ kích thước đúng \textbf{1~MiB} ($1.048.576$~byte):
+\begin{itemize}
+  \item \textbf{Phụ trội của blob AEAD v1:} 1 byte phiên bản + 12 byte nonce + 16 byte tag = \textbf{29 byte} ($+0{,}0028\%$ so với 1~MiB bản rõ), cho blob nhị phân dài \textbf{1.048.605 byte}.
+  \item \textbf{Phụ trội mã hóa base64 chuẩn có đệm:} làm dữ liệu dài xấp xỉ $4/3$. Blob 1~MiB sau khi mã hóa base64 dài \textbf{1.398.140 byte} (tăng \textbf{349.564 byte}, tức \textbf{$+33{,}34\%$} so với 1~MiB bản rõ; riêng base64 của 1~MiB gốc là 1.398.104 byte).
+  \item \textbf{Chia sẻ E2E chỉ gửi phong bì:} khi chia sẻ một ghi chú 1~MiB đã có trên máy chủ cho người nhận mới, người gửi chỉ gửi một phong bì qua \texttt{POST /envelopes} thay vì tải lại toàn bộ bản mã ghi chú. Xét riêng dữ liệu khóa: 32 byte khóa công khai tạm + 61 byte khóa ghi chú đã bọc = \textbf{93 byte} nhị phân (128 byte base64), nhỏ hơn \textbf{99,99\%} so với 1.048.605 byte blob (hoặc 1.398.140 byte base64). Xét toàn bộ thân JSON gọn gửi lên (giả sử \texttt{note\_id} 22 ký tự, \texttt{recipient} 8 ký tự), yêu cầu \texttt{POST /envelopes} dài \textbf{226 byte} (tối đa \textbf{292 byte} khi \texttt{note\_id} 64 và \texttt{recipient} 32 ký tự), so với \textbf{1.398.300 byte} nếu phải tải lại ghi chú 1~MiB qua \texttt{POST /notes} (giả sử \texttt{id} 22, \texttt{name} 8 ký tự) --- tức tiết kiệm \textbf{1.398.074 byte} (\textbf{99,98\%}) cho thân yêu cầu gửi lên, và máy chủ không phải lưu thêm một bản mã. (Lưu ý: hiện tại \texttt{client send} vẫn gọi \texttt{GET /notes/\{id\}} để lấy khóa bọc của chủ ghi chú và API đó trả kèm cả \texttt{blob}, nên tổng lưu lượng của một lần \texttt{send} vẫn gồm khoảng 1,4~MB tải xuống; phần tiết kiệm chỉ tính cho chiều tải lên và lưu trữ máy chủ.)
+\end{itemize}
+\emergencystretch=0pt
