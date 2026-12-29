@@ -9,17 +9,20 @@
 
 \subsection{Phương pháp và công cụ}
 
-Nhóm dùng framework kiểm thử có sẵn của Cargo (\texttt{cargo test}) và không thêm công cụ ngoài. Các test nằm trong thư mục \texttt{project\_02\_test}. Mỗi test được viết theo hợp đồng của từng hàm: thử đầu vào biên, đầu vào sai và dữ liệu bị sửa.
+Nhóm dùng framework kiểm thử có sẵn của Cargo (\texttt{cargo test}) và không thêm công cụ ngoài. Các test nằm trong thư mục \texttt{project\_02\_test}.
 
-Thời gian được truyền vào hàm qua tham số, nên các test hết hạn của link và của token phiên chạy được mà không phải chờ. Riêng một test hết hạn qua HTTP đặt hạn một giây rồi chờ hơn hai giây.
-
-Với các thuật toán mật mã, nhóm không chỉ tin vào test do mình viết. Một số test đối chiếu kết quả với cài đặt độc lập (thư viện \texttt{cryptography} của Python), và một test dùng vector kiểm thử trong RFC 7748. Với mỗi hành vi bảo mật, nhóm thử cả chiều ngược lại: đưa vào dữ liệu bị sửa hoặc khóa sai rồi đòi hệ thống từ chối.
-
-Biến môi trường \texttt{NOTES\_STRICT=1} biến trạng thái ``hàm chưa cài'' thành lỗi, để nhóm không nộp nhầm bản còn khung. Một số test còn được kiểm tra chống ``xanh giả'': nhóm cố ý phá mã, hoặc cố ý ghi bí mật vào tệp, rồi xác nhận test báo lỗi, sau đó mới khôi phục.
+\begin{itemize}
+  \item \textbf{Theo hợp đồng từng hàm:} mỗi test thử đầu vào biên, đầu vào sai và dữ liệu bị sửa.
+  \item \textbf{Thời gian là tham số:} thời gian được truyền vào hàm, nên test hết hạn của link và của token phiên chạy mà không phải chờ. Riêng một test hết hạn qua HTTP đặt hạn một giây rồi chờ hơn hai giây.
+  \item \textbf{Không chỉ tin test của mình:} một số test đối chiếu kết quả với một cài đặt độc lập viết bằng Python, và một test dùng vector kiểm thử trong RFC 7748~\cite{rfc7748}.
+  \item \textbf{Thử cả chiều ngược lại:} với mỗi hành vi bảo mật, nhóm đưa vào dữ liệu bị sửa hoặc khóa sai rồi đòi hệ thống từ chối.
+  \item \textbf{Chế độ nghiêm ngặt:} biến môi trường \texttt{NOTES\_STRICT=1} biến trạng thái ``hàm chưa cài'' thành lỗi, để không nộp nhầm bản còn khung.
+  \item \textbf{Chống ``xanh giả'':} với một số test, nhóm cố ý phá mã hoặc cố ý ghi bí mật vào tệp, xác nhận test báo lỗi rồi mới khôi phục.
+\end{itemize}
 
 \subsection{Các nhóm kiểm thử và kết quả}
 
-Bảng~\ref{tab:kiem-thu} liệt kê các nhóm kiểm thử đề yêu cầu cùng kết quả. Tất cả được chạy bằng lệnh \texttt{NOTES\_STRICT=1 cargo test --no-fail-fast} trong thư mục \texttt{project\_02\_source}.
+Bảng~\ref{tab:kiem-thu} liệt kê các nhóm kiểm thử đề yêu cầu cùng kết quả. Tất cả chạy bằng lệnh \texttt{NOTES\_STRICT=1 cargo test --no-fail-fast} trong thư mục \texttt{project\_02\_source}.
 
 \begin{table}[h!]
 \centering
@@ -33,7 +36,7 @@ Mã hóa và giải mã & Mã hóa rồi giải mã đúng; nonce mới mỗi l�
 Giới hạn truy cập & Link hợp lệ; đúng lúc hết hạn là hết hạn; hết lượt; thu hồi; thứ tự kiểm tra; token ngẫu nhiên đủ dài và không trùng; khóa nằm sau dấu \#; URL sai định dạng bị từ chối; link yêu cầu đăng nhập không tốn lượt khi chưa đăng nhập; lưu rồi nạp lại vẫn giữ cờ yêu cầu đăng nhập & 24/24 đạt \\
 Mã hóa đầu-cuối & Hai bên ra cùng khóa phiên; khóa phiên phụ thuộc ngữ cảnh; bên thứ ba không tính được; từ chối khóa bậc thấp; dấu vân tay; xác thực người gửi; chuyển khóa ghi chú qua phong bì, kể cả qua máy chủ; vector RFC 7748 & 43/43 đạt \\
 Tích hợp client--server & Chạy chương trình client thật với máy chủ thật: tải lên, tải về, xóa, chia sẻ bằng link, gửi và nhận đầu-cuối & 6/6 đạt \\
-An ninh & Tệp dữ liệu của máy chủ, tệp phiên và đầu ra của client không chứa mật khẩu, nội dung ghi chú hay khóa ghi chú & 1/1 đạt \\
+An ninh & Tệp dữ liệu của máy chủ và tệp phiên không chứa mật khẩu, nội dung ghi chú hay khóa ghi chú; đầu ra của client không chứa mật khẩu hay nội dung ghi chú & 1/1 đạt \\
 Đơn vị khác & Test nằm ngay trong mã nguồn thư viện & 3/3 đạt \\
 \midrule
 \textbf{Tổng} & & \textbf{129/129 đạt} \\
@@ -43,15 +46,74 @@ An ninh & Tệp dữ liệu của máy chủ, tệp phiên và đầu ra của c
 \label{tab:kiem-thu}
 \end{table}
 
-Môi trường chạy: Windows (bản 10.0.26300), Rust 1.100.1, mã nguồn ở commit \texttt{3f30119} của nhánh chính, ngày 27/12/2026. Một thành viên khác chạy cùng lệnh trên máy Windows với Rust 1.96.0 và cũng đạt 129/129.
+Môi trường chạy:
+\begin{itemize}
+  \item Máy của người viết: Windows (bản 10.0.26300), Rust 1.100.1, mã nguồn ở commit \texttt{3f30119} của nhánh chính, ngày 29/12/2026.
+  \item Một thành viên khác chạy cùng lệnh trên máy Windows với Rust 1.96.0 và cũng đạt 129/129.
+\end{itemize}
+
+\IfFileExists{figures/ket-qua-test.png}{%
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/ket-qua-test.png}
+\caption{Kết quả \texttt{NOTES\_STRICT=1 cargo test}: mọi nhóm đều đạt.}
+\label{fig:ket-qua-test}
+\end{figure}
+}{}
 
 \subsection{Kiểm thử tích hợp và kiểm tra thủ công}
 
-Kiểm thử tích hợp chạy chương trình \texttt{client} thật với máy chủ thật trên cổng ngẫu nhiên, như người dùng gõ lệnh. Các kịch bản gồm: tải lên, liệt kê, tải về, xóa; chia sẻ bằng link đến khi hết lượt hoặc bị thu hồi; link yêu cầu đăng nhập; từ chối tệp quá lớn và địa chỉ HTTPS; gửi và nhận ghi chú đầu-cuối có đối chiếu dấu vân tay.
+Kiểm thử tích hợp chạy chương trình \texttt{client} thật với máy chủ thật trên cổng ngẫu nhiên, như người dùng gõ lệnh. Các kịch bản gồm:
 
-Bằng chứng máy chủ không đọc được ghi chú nằm ở test an ninh. Test dựng máy chủ có tệp dữ liệu, chạy client để đăng ký, đăng nhập, tải lên một ghi chú chứa chuỗi bí mật rồi tạo link. Sau đó test quét tệp dữ liệu của máy chủ, thấy ghi chú vừa tải lên nhưng không thấy mật khẩu, nội dung ghi chú (dạng rõ lẫn base64), khóa ghi chú trong link, pepper hay khóa JWT. Tệp phiên và đầu ra của client cũng không chứa các giá trị này.
+\begin{itemize}
+  \item Tải lên, liệt kê, tải về, xóa ghi chú.
+  \item Chia sẻ bằng link đến khi hết lượt hoặc bị thu hồi.
+  \item Link yêu cầu đăng nhập.
+  \item Từ chối tệp quá lớn và địa chỉ HTTPS.
+  \item Gửi và nhận ghi chú đầu-cuối, có đối chiếu dấu vân tay.
+\end{itemize}
 
-Ngoài ra nhóm có script \texttt{scripts/kiem-tra-truoc-khi-nop.ps1}. Script dịch không cảnh báo, chạy toàn bộ test, đóng gói theo danh sách tệp của git, loại tệp phiên và dữ liệu chạy thử, quét giá trị bí mật thật, rồi giải nén zip và dịch lại để mô phỏng một máy khác.
+\paragraph{Bằng chứng máy chủ không đọc được ghi chú.} Test an ninh (Hình~\ref{fig:test-an-ninh}) dựng máy chủ có tệp dữ liệu, rồi chạy client để đăng ký, đăng nhập, tải lên một ghi chú chứa chuỗi bí mật và tạo link. Sau đó test quét ba nơi:
+
+\begin{itemize}
+  \item \textbf{Tệp dữ liệu của máy chủ:} có ghi chú vừa tải lên, nhưng không có mật khẩu, nội dung ghi chú (dạng rõ lẫn base64), khóa ghi chú trong link, pepper hay khóa JWT.
+  \item \textbf{Tệp phiên của client:} không có mật khẩu, khóa ghi chú hay nội dung ghi chú.
+  \item \textbf{Đầu ra của client:} không có mật khẩu hay nội dung ghi chú.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex,
+    box/.style={draw, rounded corners, align=center, minimum width=3.4cm, minimum height=0.95cm},
+    scan/.style={draw, dashed, rounded corners, align=center, minimum width=3.4cm, minimum height=0.95cm}]
+  \node[box] (test) at (0,0) {Test an ninh};
+  \node[box] (cli)  at (5,0) {Client thật\\(đăng ký, đăng nhập,\\tải lên, tạo link)};
+  \node[box] (srv)  at (10,0) {Máy chủ thật};
+  \node[scan] (fsrv) at (10,-2.4) {Tệp dữ liệu\\của máy chủ};
+  \node[scan] (fses) at (5,-2.4) {Tệp phiên\\của client};
+  \node[scan] (fout) at (0,-2.4) {Đầu ra\\(stdout, stderr)};
+
+  \draw[->] (test) -- node[above]{chạy} (cli);
+  \draw[->] (cli) -- node[above]{HTTP} (srv);
+  \draw[->] (srv) -- node[right]{ghi} (fsrv);
+  \draw[->] (cli) -- node[right]{ghi} (fses);
+  \draw[->] (cli) -- (fout);
+  \draw[->, thick] (test) -- node[left, align=right]{quét tìm\\bí mật} (fout);
+  \draw[->, thick] (test.south east) -- (fses.north west);
+  \draw[->, thick] (test.south east) to[bend left=12] (fsrv.north west);
+\end{tikzpicture}
+\caption{Test an ninh: chạy client và máy chủ thật rồi quét các nơi có thể lộ bí mật.}
+\label{fig:test-an-ninh}
+\end{figure}
+
+Ngoài ra nhóm có script \texttt{scripts/kiem-tra-truoc-khi-nop.ps1}:
+
+\begin{itemize}
+  \item Dịch không cảnh báo và chạy toàn bộ test.
+  \item Đóng gói theo danh sách tệp của git, loại tệp phiên và dữ liệu chạy thử.
+  \item Quét giá trị bí mật thật trong zip.
+  \item Giải nén zip rồi dịch lại để mô phỏng một máy khác.
+\end{itemize}
 
 \subsection{Hạn chế của kiểm thử}
 
