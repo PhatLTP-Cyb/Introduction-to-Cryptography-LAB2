@@ -22,7 +22,7 @@ Nhóm dùng framework kiểm thử có sẵn của Cargo (\texttt{cargo test}) v
 
 \subsection{Các nhóm kiểm thử và kết quả}
 
-Bảng~\ref{tab:kiem-thu} liệt kê các nhóm kiểm thử đề yêu cầu cùng kết quả. Tất cả chạy bằng lệnh \texttt{NOTES\_STRICT=1 cargo test --no-fail-fast} trong thư mục \texttt{project\_02\_source}.
+Bảng~\ref{tab:kiem-thu} liệt kê các nhóm kiểm thử đề yêu cầu cùng kết quả. Tất cả chạy bằng lệnh \texttt{NOTES\_STRICT=1 cargo test -{}-no-fail-fast} trong thư mục \texttt{project\_02\_source}.
 
 \begin{table}[h!]
 \centering
@@ -120,9 +120,9 @@ Ngoài ra nhóm có script \texttt{scripts/kiem-tra-truoc-khi-nop.ps1}:
 \begin{itemize}
   \item Nhóm chỉ chạy trên Windows, chưa thử trên Linux hay macOS.
   \item Việc ``dịch lại trên máy khác'' chỉ được mô phỏng bằng cách giải nén zip trên cùng máy, chưa có máy thứ hai thật sự sạch.
-  \item Chưa thử tải lớn hay nhiều người dùng đồng thời, ngoài các giới hạn kết nối đã có test.
-  \item Chưa kiểm thử xâm nhập hay tấn công thật; các test bảo mật chỉ kiểm tra những hành vi nhóm đã dự tính.
+  \item Chưa thử tải với nhiều người dùng đồng thời. Nhóm mới có test cho các giới hạn kết nối và đo ảnh hưởng của tệp dữ liệu lớn (Bảng~\ref{tab:tep-lon}).
+  \item Chưa có kiểm thử xâm nhập bài bản hay do người ngoài nhóm thực hiện. Khi kiểm chéo, nhóm có thử phá máy chủ đang chạy (Bảng~\ref{tab:tan-cong}), nhưng chỉ với những cách phá nhóm nghĩ ra.
   \item Test an ninh chỉ tìm các chuỗi cụ thể. Khóa ghi chú chỉ được tìm theo đúng dạng base64url trong link, nên nếu khóa bị ghi ra dạng khác (hex hay base64 thường) thì test không phát hiện.
   \item Test an ninh không quét nhật ký của máy chủ, vì máy chủ chạy cùng tiến trình với test.
-  \item Nhóm chưa đo hiệu năng, nên báo cáo không đưa số liệu hiệu năng.
+  \item Hiệu năng chỉ được đo ở vài điểm: thời gian Argon2id (Bảng~\ref{tab:argon2-bench}), thời gian đăng nhập ở bản gỡ lỗi (Bảng~\ref{tab:van-de}) và thời gian lưu khi tệp dữ liệu lớn (Bảng~\ref{tab:tep-lon}). Nhóm chưa đo hiệu năng của toàn hệ thống.
 \end{itemize}

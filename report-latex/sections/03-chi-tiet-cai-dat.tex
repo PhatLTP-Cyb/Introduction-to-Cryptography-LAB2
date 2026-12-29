@@ -291,7 +291,7 @@ Nhóm chủ động không tự viết tối ưu hóa cấp thấp cho thuật t
 
 \subsubsection{Đo lường tham số Argon2id và feature \texttt{parallel}}
 
-Nhóm dùng một chương trình đo độc lập (biên dịch \texttt{--release}, mỗi bộ 1 lần khởi động và 10 lần đo) để thử 3 bộ tham số và feature \texttt{parallel} của \texttt{argon2 0.6.0} (Bảng~\ref{tab:argon2-bench} và Hình~\ref{fig:argon2-bench}).
+Nhóm dùng một chương trình đo độc lập (biên dịch \texttt{-{}-release}, mỗi bộ 1 lần khởi động và 10 lần đo) để thử 3 bộ tham số và feature \texttt{parallel} của \texttt{argon2 0.6.0} (Bảng~\ref{tab:argon2-bench} và Hình~\ref{fig:argon2-bench}).
 
 % KIEM CHUNG: Số liệu từ nhi-local/reports/L6-argon2-bench.md (ngày 19/12/2026) và L6-run1/run2-parallel-stdout.log.
 % Máy đo: Intel Core i7-1165G7 @ 2.80GHz (4C/8T), RAM ~7,79 GiB, cắm điện AC, rustc 1.100.1, profile --release.
@@ -310,7 +310,7 @@ C (đang dùng) & 64 & 3 & 4 & Tắt & 105,94 & 109,38 & 156,07 \\
 C (thử nghiệm) & 64 & 3 & 4 & Bật & 56,00 & 58,48 & 60,87 \\
 \bottomrule
 \end{tabular}
-\caption{Thời gian tính \texttt{Argon2::hash\_password\_into} ở chế độ \texttt{--release} (10 mẫu/bộ, $i7\text{-}1165G7$, 19/12/2026).}
+\caption{Thời gian tính \texttt{Argon2::hash\_password\_into} ở chế độ \texttt{-{}-release} (10 mẫu/bộ, $i7\text{-}1165G7$, 19/12/2026).}
 \label{tab:argon2-bench}
 \end{table}
 

@@ -94,7 +94,7 @@ Máy chủ vẫn biết siêu dữ liệu (tên tệp, kích thước, thời đ
 
 \subsubsection{Đăng ký và đăng nhập}
 
-Mật khẩu được đưa qua Argon2id~\cite{rfc9106} (64~MiB, 3 vòng, 4 luồng), sau đó HKDF~\cite{rfc5869} tách thành mã đăng nhập và khóa chủ bằng hai nhãn khác nhau. Máy chủ băm mã đăng nhập thêm một lần bằng Argon2id (19~MiB, 2 vòng) với salt riêng và pepper~\cite{owasp-passwords}. Với tên không tồn tại, máy chủ trả về salt giả cố định theo tên. Phiên làm việc dùng JWT~\cite{rfc7519} ký HS256, hạn 15 phút.
+Mật khẩu được đưa qua Argon2id~\cite{rfc9106} (64~MiB, 3 vòng, 4 làn), sau đó HKDF~\cite{rfc5869} tách thành mã đăng nhập và khóa chủ bằng hai nhãn khác nhau. Máy chủ băm mã đăng nhập thêm một lần bằng Argon2id (19~MiB, 2 vòng) với salt riêng và pepper~\cite{owasp-passwords}. Với tên không tồn tại, máy chủ trả về salt giả cố định theo tên. Phiên làm việc dùng JWT~\cite{rfc7519} ký HS256, hạn 15 phút.
 
 \begin{figure}[!htbp]
 \centering
